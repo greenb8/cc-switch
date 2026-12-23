@@ -57,6 +57,9 @@ pub enum AppError {
     },
     #[error("数据库错误: {0}")]
     Database(String),
+    /// The provider is saved, but these extra Hermes targets could not be updated.
+    #[error("{}", .0.iter().map(|f| format!("{}: {}", f.name, f.error)).collect::<Vec<_>>().join("; "))]
+    HermesTargets(Vec<crate::hermes_targets::HermesTargetFailure>),
     #[error("OMO 配置文件不存在")]
     OmoConfigNotFound,
     #[error("所有供应商已熔断，无可用渠道")]

@@ -1,9 +1,12 @@
+use crate::app_config::AppType;
 use crate::error::AppError;
+use std::collections::BTreeMap;
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
 use super::run_db_task;
 use crate::hermes_config;
+use crate::hermes_targets::{self, HermesTarget};
 use crate::store::AppState;
 
 /// Error string returned when `open_hermes_web_ui` cannot reach the Hermes
@@ -33,6 +36,44 @@ pub async fn import_hermes_providers_from_live(
 #[tauri::command]
 pub fn get_hermes_live_provider_ids() -> Result<Vec<String>, AppError> {
     hermes_config::get_providers().map(|providers| providers.keys().cloned().collect())
+}
+
+// ============================================================================
+// Write Target Commands
+// ============================================================================
+
+/// Hermes homes a provider can be written to. With `providerId`, each one says whether it
+/// is ticked for that provider and what its config holds now.
+#[tauri::command]
+pub async fn list_hermes_targets(
+    state: State<'_, AppState>,
+    #[allow(non_snake_case)] providerId: Option<String>,
+) -> Result<Vec<HermesTarget>, String> {
+    run_db_task(&state, move |state| {
+        let provider = match providerId {
+            Some(id) => state.db.get_provider_by_id(&id, &AppType::Hermes)?,
+            None => None,
+        };
+        Ok::<_, AppError>(hermes_targets::list_targets(provider.as_ref()))
+    })
+    .await
+}
+
+/// Names of the extra targets of each provider that has some.
+#[tauri::command]
+pub fn get_hermes_provider_targets() -> BTreeMap<String, Vec<String>> {
+    hermes_targets::provider_target_names()
+}
+
+#[tauri::command]
+pub fn add_hermes_custom_target(name: String, path: String) -> Result<(), AppError> {
+    hermes_targets::add_custom_target(&name, &path)
+}
+
+/// Forget a custom target. The config in that folder is left as it is.
+#[tauri::command]
+pub fn remove_hermes_custom_target(path: String) -> Result<(), AppError> {
+    hermes_targets::remove_custom_target(&path)
 }
 
 // ============================================================================

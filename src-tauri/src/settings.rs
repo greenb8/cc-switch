@@ -722,6 +722,12 @@ pub struct AppSettings {
     pub openclaw_config_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hermes_config_dir: Option<String>,
+    /// Hermes homes the user added as write targets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hermes_custom_targets: Vec<crate::hermes_targets::HermesCustomTarget>,
+    /// Hermes provider id -> folders of the extra targets it is written to.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub hermes_provider_targets: std::collections::BTreeMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pi_config_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -917,6 +923,8 @@ impl Default for AppSettings {
             opencode_config_dir: None,
             openclaw_config_dir: None,
             hermes_config_dir: None,
+            hermes_custom_targets: Vec::new(),
+            hermes_provider_targets: Default::default(),
             pi_config_dir: None,
             mcode_config_dir: None,
             kimi_config_dir: None,
@@ -1315,6 +1323,32 @@ where
     Ok(())
 }
 
+pub(crate) fn hermes_custom_targets() -> Vec<crate::hermes_targets::HermesCustomTarget> {
+    read_settings().hermes_custom_targets.clone()
+}
+
+pub(crate) fn hermes_provider_targets(provider_id: &str) -> Vec<String> {
+    read_settings()
+        .hermes_provider_targets
+        .get(provider_id)
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub(crate) fn update_hermes_targets(
+    update: impl FnOnce(
+        &mut Vec<crate::hermes_targets::HermesCustomTarget>,
+        &mut std::collections::BTreeMap<String, Vec<String>>,
+    ),
+) -> Result<(), AppError> {
+    mutate_settings(|settings| {
+        update(
+            &mut settings.hermes_custom_targets,
+            &mut settings.hermes_provider_targets,
+        )
+    })
+}
+
 pub(crate) fn cli_installation_policy(tool: &str) -> (Option<String>, Vec<String>) {
     let settings = read_settings();
     (
@@ -1533,6 +1567,11 @@ pub fn set_proxy_client_host(host: &str) -> Result<(), AppError> {
 
 /// 从文件重新加载设置到内存缓存
 /// 用于导入配置等场景，确保内存缓存与文件同步
+#[cfg(test)]
+pub(crate) fn set_hermes_config_dir_for_test(dir: &Path) {
+    mutate_settings(|s| s.hermes_config_dir = Some(dir.display().to_string())).unwrap();
+}
+
 pub fn reload_settings() -> Result<(), AppError> {
     // 在写锁内读文件，避免读到旧文件后覆盖并发写入的新值。
     let mut guard = write_settings();

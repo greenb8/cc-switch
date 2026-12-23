@@ -185,7 +185,7 @@ pub struct ProviderMutationResult {
 }
 
 impl ProviderMutationResult {
-    const UNCHANGED: Self = Self {
+    pub(crate) const UNCHANGED: Self = Self {
         client_config_changed: false,
     };
 
@@ -6556,6 +6556,12 @@ impl ProviderService {
             None
         };
 
+        // Ticks left behind by a provider that is gone (e.g. a restored database) must not
+        // apply to a new one with the same id.
+        if app_type == AppType::Hermes && existing_row.is_none() {
+            crate::hermes_targets::forget(&provider.id)?;
+        }
+
         // Save to database
         state.db.save_provider(&app_type, &provider)?;
 
@@ -7277,7 +7283,9 @@ impl ProviderService {
                 &original_id,
                 Self::provider_live_config_managed(&existing_provider),
             )?;
-            if original_in_live {
+            let in_extra_target =
+                app_type == AppType::Hermes && crate::hermes_targets::is_ticked(&original_id);
+            if original_in_live || in_extra_target {
                 return Err(AppError::Message(
                     "Provider key cannot be changed after the provider has been added to the app config"
                         .to_string(),
@@ -7413,10 +7421,22 @@ impl ProviderService {
             // do not report failure after already mutating DB state.
             state.db.save_provider(&app_type, &provider)?;
 
-            if !live_config_managed {
-                return Ok(ProviderMutationResult::UNCHANGED);
+            // Extra Hermes targets are independent of the primary config: write them even
+            // when the provider is not in it, or when writing it fails.
+            let extra_targets = if app_type == AppType::Hermes {
+                crate::hermes_targets::write_to_ticked(&provider)
+            } else {
+                Ok(())
+            };
+            if live_config_managed {
+                if let Err(error) = write_live_for_state(state, &app_type, &provider) {
+                    return Err(match extra_targets {
+                        Ok(()) => error,
+                        Err(extra) => AppError::Message(format!("{error}; {extra}")),
+                    });
+                }
             }
-            write_live_for_state(state, &app_type, &provider)?;
+            extra_targets?;
             return Ok(ProviderMutationResult::UNCHANGED);
         }
 
@@ -7762,6 +7782,12 @@ impl ProviderService {
                 }
             }
 
+            // Extra Hermes targets first: one that still needs the provider stops the delete
+            // before anything is removed.
+            if app_type == AppType::Hermes {
+                crate::hermes_targets::remove_from_ticked(id)?;
+            }
+
             // Non-OMO path for both OpenCode and OpenClaw:
             // remove from live first (atomicity), then DB.
             //
@@ -7838,7 +7864,11 @@ impl ProviderService {
                 "无法删除当前正在使用的供应商".to_string(),
             ));
         }
-        state.db.delete_provider(app_type, id)
+        state.db.delete_provider(app_type, id)?;
+        if *app_type == AppType::Hermes {
+            crate::hermes_targets::forget(id)?;
+        }
+        Ok(())
     }
 
     /// Kimi「添加」：把卡片写进 config.toml，但不改 default_model（「切换」才改）。

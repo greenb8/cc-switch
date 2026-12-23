@@ -7,6 +7,7 @@ use tauri::{Emitter, Manager, State};
 use super::run_db_task;
 use crate::app_config::AppType;
 use crate::error::AppError;
+use crate::hermes_targets::{self, SavedProvider};
 use crate::provider::{ClaudeDesktopMode, Provider, ProviderMeta};
 use crate::provider_kind::ProviderKind;
 use crate::services::provider::{agy_direct, EditorSave, EditorView};
@@ -87,7 +88,8 @@ pub async fn add_provider(
     provider: Provider,
     #[allow(non_snake_case)] addToLive: Option<bool>,
     #[allow(non_snake_case)] editorSave: Option<EditorSave>,
-) -> Result<crate::services::provider::ProviderMutationResult, String> {
+    #[allow(non_snake_case)] hermesTargets: Option<Vec<String>>,
+) -> Result<SavedProvider, String> {
     let app_type = AppType::from_str(&app)?;
     let add_to_live = addToLive.unwrap_or(true);
     tauri::async_runtime::spawn_blocking(move || {
@@ -101,6 +103,16 @@ pub async fn add_provider(
                 provider,
                 editorSave,
             )
+            .map(SavedProvider::from)
+            .map_err(|e| e.to_string());
+        }
+        if app_type == AppType::Hermes {
+            return hermes_targets::add_provider(
+                state.inner(),
+                provider,
+                add_to_live,
+                hermesTargets,
+            )
             .map_err(|e| e.to_string());
         }
         ProviderService::add_from_editor_with_outcome(
@@ -110,6 +122,7 @@ pub async fn add_provider(
             add_to_live,
             editorSave,
         )
+        .map(SavedProvider::from)
         .map_err(|e| e.to_string())
     })
     .await
@@ -123,7 +136,8 @@ pub async fn update_provider<R: tauri::Runtime>(
     provider: Provider,
     #[allow(non_snake_case)] originalId: Option<String>,
     #[allow(non_snake_case)] editorSave: Option<EditorSave>,
-) -> Result<crate::services::provider::ProviderMutationResult, String> {
+    #[allow(non_snake_case)] hermesTargets: Option<Vec<String>>,
+) -> Result<SavedProvider, String> {
     let app_type = AppType::from_str(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app_handle
@@ -136,6 +150,16 @@ pub async fn update_provider<R: tauri::Runtime>(
                 provider,
                 editorSave,
             )
+            .map(SavedProvider::from)
+            .map_err(|e| e.to_string());
+        }
+        if app_type == AppType::Hermes {
+            return hermes_targets::update_provider(
+                state.inner(),
+                originalId.as_deref(),
+                provider,
+                hermesTargets,
+            )
             .map_err(|e| e.to_string());
         }
         ProviderService::update_from_editor_with_outcome(
@@ -145,6 +169,7 @@ pub async fn update_provider<R: tauri::Runtime>(
             provider,
             editorSave,
         )
+        .map(SavedProvider::from)
         .map_err(|e| e.to_string())
     })
     .await
@@ -1525,6 +1550,7 @@ mod delete_official_account_tests {
             card_1.clone(),
             None,
             None,
+            None,
         ))
         .unwrap();
 
@@ -1558,6 +1584,7 @@ mod delete_official_account_tests {
             switched,
             None,
             None,
+            None,
         ))
         .unwrap_err();
         assert!(err.contains("不支持切换账号"));
@@ -1569,6 +1596,7 @@ mod delete_official_account_tests {
             app.handle().clone(),
             "claude".into(),
             bind_unbound.clone(),
+            None,
             None,
             None,
         ))
@@ -1583,6 +1611,7 @@ mod delete_official_account_tests {
             rebind,
             None,
             None,
+            None,
         ))
         .unwrap_err();
         assert!(err.contains("不支持切换账号"));
@@ -1592,6 +1621,7 @@ mod delete_official_account_tests {
             app.handle().clone(),
             "claude".into(),
             unbind,
+            None,
             None,
             None,
         ))

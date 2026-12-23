@@ -30,11 +30,12 @@
 //!     args: ["-y", "@modelcontextprotocol/server-filesystem"]
 //! ```
 
-use crate::config::{atomic_write, get_app_config_dir};
+use crate::config::{atomic_write, atomic_write_private, get_app_config_dir};
 use crate::error::AppError;
 use crate::settings::{effective_backup_retain_count, get_override_dir};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -111,6 +112,49 @@ pub fn get_hermes_config_path() -> PathBuf {
     get_hermes_dir().join("config.yaml")
 }
 
+/// A Hermes home whose `custom_providers` CC Switch writes.
+///
+/// The primary home is [`get_hermes_dir`]. Extra homes are other Hermes profiles or
+/// folders the user ticked for a provider (see [`crate::hermes_targets`]): they are never
+/// created here, and their backups are kept apart from the primary home's.
+#[derive(Debug, Clone)]
+pub(crate) struct HermesHome {
+    dir: PathBuf,
+    extra: bool,
+}
+
+impl HermesHome {
+    pub(crate) fn primary() -> Self {
+        Self {
+            dir: get_hermes_dir(),
+            extra: false,
+        }
+    }
+
+    pub(crate) fn extra(dir: PathBuf) -> Self {
+        Self { dir, extra: true }
+    }
+
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    fn config_path(&self) -> PathBuf {
+        self.dir.join("config.yaml")
+    }
+
+    fn backup_dir(&self) -> PathBuf {
+        let base = get_app_config_dir().join("backups").join("hermes");
+        if !self.extra {
+            return base;
+        }
+        // Two homes can share a folder name, so the full path is part of the key.
+        let digest = Sha256::digest(self.dir.to_string_lossy().as_bytes());
+        let key: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
+        base.join("targets").join(key)
+    }
+}
+
 fn hermes_write_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
@@ -154,7 +198,12 @@ pub struct HermesModelConfig {
 ///
 /// 如果文件不存在，返回空 Mapping
 pub fn read_hermes_config() -> Result<serde_yaml::Value, AppError> {
-    let path = get_hermes_config_path();
+    read_hermes_config_in(&get_hermes_dir())
+}
+
+/// Same as [`read_hermes_config`], for the Hermes home at `dir`.
+pub(crate) fn read_hermes_config_in(dir: &Path) -> Result<serde_yaml::Value, AppError> {
+    let path = dir.join("config.yaml");
     if !path.exists() {
         return Ok(serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
     }
@@ -369,8 +418,8 @@ fn replace_yaml_section(
 // Backup & Cleanup
 // ============================================================================
 
-fn create_hermes_backup(source: &str) -> Result<PathBuf, AppError> {
-    let backup_dir = get_app_config_dir().join("backups").join("hermes");
+fn create_hermes_backup(home: &HermesHome, source: &str) -> Result<PathBuf, AppError> {
+    let backup_dir = home.backup_dir();
     fs::create_dir_all(&backup_dir).map_err(|e| AppError::io(&backup_dir, e))?;
 
     let base_id = format!("hermes_{}", Local::now().format("%Y%m%d_%H%M%S"));
@@ -384,7 +433,11 @@ fn create_hermes_backup(source: &str) -> Result<PathBuf, AppError> {
         counter += 1;
     }
 
-    atomic_write(&backup_path, source.as_bytes())?;
+    if home.extra {
+        atomic_write_private(&backup_path, source.as_bytes())?;
+    } else {
+        atomic_write(&backup_path, source.as_bytes())?;
+    }
     cleanup_hermes_backups(&backup_dir)?;
     Ok(backup_path)
 }
@@ -434,15 +487,16 @@ fn write_yaml_section_to_config(
     value: &serde_yaml::Value,
 ) -> Result<HermesWriteOutcome, AppError> {
     let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
-    write_yaml_section_to_config_locked(section_key, value)
+    write_yaml_section_to_config_locked(&HermesHome::primary(), section_key, value)
 }
 
 /// Inner write helper — caller must already hold the write lock.
 fn write_yaml_section_to_config_locked(
+    home: &HermesHome,
     section_key: &str,
     value: &serde_yaml::Value,
 ) -> Result<HermesWriteOutcome, AppError> {
-    let config_path = get_hermes_config_path();
+    let config_path = home.config_path();
     let raw = if config_path.exists() {
         fs::read_to_string(&config_path).map_err(|e| AppError::io(&config_path, e))?
     } else {
@@ -456,16 +510,29 @@ fn write_yaml_section_to_config_locked(
     }
 
     let backup_path = if !raw.is_empty() {
-        Some(create_hermes_backup(&raw)?)
+        Some(create_hermes_backup(home, &raw)?)
     } else {
         None
     };
 
-    if let Some(parent) = config_path.parent() {
+    if home.extra {
+        // `atomic_write` creates missing parents: without this check an edit could bring
+        // a profile deleted in Hermes back to life.
+        if !home.dir.is_dir() {
+            return Err(AppError::Config(format!(
+                "Hermes folder no longer exists: {}",
+                home.dir.display()
+            )));
+        }
+    } else if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
     }
 
-    atomic_write(&config_path, new_raw.as_bytes())?;
+    if home.extra && !config_path.exists() {
+        atomic_write_private(&config_path, new_raw.as_bytes())?;
+    } else {
+        atomic_write(&config_path, new_raw.as_bytes())?;
+    }
 
     log::debug!(
         "Hermes config section '{}' written to {:?}",
@@ -802,16 +869,54 @@ pub fn set_provider(
     name: &str,
     provider_config: serde_json::Value,
 ) -> Result<HermesWriteOutcome, AppError> {
+    set_provider_in(&HermesHome::primary(), name, provider_config)
+}
+
+/// Same as [`set_provider`], for `home`.
+pub(crate) fn set_provider_in(
+    home: &HermesHome,
+    name: &str,
+    provider_config: serde_json::Value,
+) -> Result<HermesWriteOutcome, AppError> {
     let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
 
-    let config = read_hermes_config()?;
+    let config = read_hermes_config_in(home.dir())?;
     ensure_provider_writable(&config, name, "edit")?;
-    let mut providers: Vec<serde_yaml::Value> = config
+    let mut providers = custom_provider_list(&config);
+    let position = providers.iter().position(|p| is_entry_named(p, name));
+    let entry = provider_entry_for_write(
+        name,
+        provider_config,
+        position.map(|index| &providers[index]),
+    )?;
+    match position {
+        Some(index) => providers[index] = entry,
+        None => providers.push(entry),
+    }
+
+    let providers_value = serde_yaml::Value::Sequence(providers);
+    write_yaml_section_to_config_locked(home, "custom_providers", &providers_value)
+}
+
+fn custom_provider_list(config: &serde_yaml::Value) -> Vec<serde_yaml::Value> {
+    config
         .get("custom_providers")
         .and_then(|v| v.as_sequence())
         .cloned()
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
 
+fn is_entry_named(entry: &serde_yaml::Value, name: &str) -> bool {
+    entry.get("name").and_then(|n| n.as_str()) == Some(name)
+}
+
+/// The `custom_providers` entry [`set_provider_in`] writes for `provider_config`, given
+/// the entry of that name already on disk.
+fn provider_entry_for_write(
+    name: &str,
+    provider_config: serde_json::Value,
+    existing: Option<&serde_yaml::Value>,
+) -> Result<serde_yaml::Value, AppError> {
     // Rewrite any historical camelCase keys (e.g. from older DeepLink imports)
     // before touching models / YAML — avoids writing non-Hermes fields back.
     let mut normalized = provider_config;
@@ -844,29 +949,61 @@ pub fn set_provider(
         }
     }
 
-    if let Some(existing) = providers
-        .iter_mut()
-        .find(|p| p.get("name").and_then(|n| n.as_str()) == Some(name))
+    // Forward-compat: carry over any on-disk fields the UI payload didn't
+    // include. Hermes keeps evolving (e.g. `request_timeout_seconds`,
+    // `key_env`), and users may set those via Hermes Web UI — without
+    // this merge, a CC Switch edit to an unrelated field would silently
+    // strip them on write-back.
+    if let (Some(existing_map), serde_yaml::Value::Mapping(new_map)) =
+        (existing.and_then(|e| e.as_mapping()), &mut yaml_val)
     {
-        // Forward-compat: carry over any on-disk fields the UI payload didn't
-        // include. Hermes keeps evolving (e.g. `request_timeout_seconds`,
-        // `key_env`), and users may set those via Hermes Web UI — without
-        // this merge, a CC Switch edit to an unrelated field would silently
-        // strip them on write-back.
-        if let (Some(existing_map), serde_yaml::Value::Mapping(new_map)) =
-            (existing.as_mapping(), &mut yaml_val)
-        {
-            for (k, v) in existing_map {
-                new_map.entry(k.clone()).or_insert_with(|| v.clone());
-            }
+        for (k, v) in existing_map {
+            new_map.entry(k.clone()).or_insert_with(|| v.clone());
         }
-        *existing = yaml_val;
-    } else {
-        providers.push(yaml_val);
     }
+    Ok(yaml_val)
+}
 
-    let providers_value = serde_yaml::Value::Sequence(providers);
-    write_yaml_section_to_config_locked("custom_providers", &providers_value)
+/// How a provider's entry in a Hermes home compares with the saved provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProviderEntryState {
+    Missing,
+    /// Writing the provider would change nothing.
+    Current,
+    Differs,
+}
+
+pub(crate) fn provider_entry_state(
+    dir: &Path,
+    name: &str,
+    provider_config: &serde_json::Value,
+) -> Result<ProviderEntryState, AppError> {
+    let providers = custom_provider_list(&read_hermes_config_in(dir)?);
+    let Some(existing) = providers.iter().find(|p| is_entry_named(p, name)) else {
+        return Ok(ProviderEntryState::Missing);
+    };
+    let written = provider_entry_for_write(name, provider_config.clone(), Some(existing))?;
+    Ok(if written == *existing {
+        ProviderEntryState::Current
+    } else {
+        ProviderEntryState::Differs
+    })
+}
+
+/// Whether the home at `dir` uses `name` as its default provider (`model.provider`),
+/// written as the bare name or as Hermes' `custom:<name>`.
+pub(crate) fn is_default_provider_in(dir: &Path, name: &str) -> Result<bool, AppError> {
+    let config = read_hermes_config_in(dir)?;
+    let Some(provider) = config
+        .get("model")
+        .and_then(|m| m.get("provider"))
+        .and_then(|p| p.as_str())
+        .map(str::trim)
+    else {
+        return Ok(false);
+    };
+    let provider = provider.strip_prefix("custom:").unwrap_or(provider);
+    Ok(provider.eq_ignore_ascii_case(name))
 }
 
 /// Remove a custom provider by name.
@@ -880,27 +1017,10 @@ pub fn remove_provider(name: &str) -> Result<HermesWriteOutcome, AppError> {
         .and_then(declared_title_generation_model)
         .map(String::from);
 
-    let outcome = {
-        let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
-        let config = read_hermes_config()?;
-
-        ensure_provider_writable(&config, name, "remove")?;
-
-        let mut providers: Vec<serde_yaml::Value> = config
-            .get("custom_providers")
-            .and_then(|v| v.as_sequence())
-            .cloned()
-            .unwrap_or_default();
-
-        let original_len = providers.len();
-        providers.retain(|p| p.get("name").and_then(|n| n.as_str()) != Some(name));
-        if providers.len() == original_len {
-            return Ok(HermesWriteOutcome::default());
-        }
-
-        let providers_value = serde_yaml::Value::Sequence(providers);
-        write_yaml_section_to_config_locked("custom_providers", &providers_value)?
-    };
+    let (outcome, removed) = remove_provider_in(&HermesHome::primary(), name)?;
+    if !removed {
+        return Ok(outcome);
+    }
 
     // The deleted card may have been the only one declaring the current title
     // pin; release it unless the active provider still wants that model.
@@ -916,6 +1036,33 @@ pub fn remove_provider(name: &str) -> Result<HermesWriteOutcome, AppError> {
         }
     }
     Ok(outcome)
+}
+
+/// Remove `name` from the `custom_providers:` list of `home`, touching nothing else.
+/// The flag says whether there was an entry to remove.
+pub(crate) fn remove_provider_in(
+    home: &HermesHome,
+    name: &str,
+) -> Result<(HermesWriteOutcome, bool), AppError> {
+    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let config = read_hermes_config_in(home.dir())?;
+
+    // A home that defines the provider in its own `providers:` dict holds nothing CC Switch
+    // wrote, so for an extra target there is nothing to remove.
+    if !home.extra {
+        ensure_provider_writable(&config, name, "remove")?;
+    }
+
+    let mut providers = custom_provider_list(&config);
+    let original_len = providers.len();
+    providers.retain(|p| !is_entry_named(p, name));
+    if providers.len() == original_len {
+        return Ok((HermesWriteOutcome::default(), false));
+    }
+
+    let providers_value = serde_yaml::Value::Sequence(providers);
+    write_yaml_section_to_config_locked(home, "custom_providers", &providers_value)
+        .map(|outcome| (outcome, true))
 }
 
 // ============================================================================
@@ -1088,7 +1235,7 @@ where
         .unwrap_or_default();
     updater(&mut servers)?;
     let value = serde_yaml::Value::Mapping(servers);
-    write_yaml_section_to_config_locked("mcp_servers", &value)?;
+    write_yaml_section_to_config_locked(&HermesHome::primary(), "mcp_servers", &value)?;
     Ok(())
 }
 
@@ -1216,7 +1363,11 @@ pub fn set_memory_enabled(kind: MemoryKind, enabled: bool) -> Result<HermesWrite
         serde_yaml::Value::Bool(enabled),
     );
 
-    write_yaml_section_to_config_locked("memory", &serde_yaml::Value::Mapping(memory))
+    write_yaml_section_to_config_locked(
+        &HermesHome::primary(),
+        "memory",
+        &serde_yaml::Value::Mapping(memory),
+    )
 }
 
 /// Read memory budgets + toggles from `config.yaml`. Missing/unparsable
@@ -2626,6 +2777,145 @@ user_profile_enabled: false
             let home = crate::config::test_home_override().unwrap();
             assert_eq!(get_hermes_dir(), home.join(".hermes"));
             assert!(get_hermes_config_path().starts_with(&home));
+        });
+    }
+
+    // ---- extra targets (other Hermes homes) ----
+
+    const EXTRA_YAML: &str = "\
+# my notes
+model:
+  default: other-model
+  provider: other
+custom_providers:
+- name: other
+  base_url: https://other.example/v1
+auxiliary:
+  title_generation:
+    model: t1
+";
+
+    fn extra_home(dir: &Path, yaml: Option<&str>) -> HermesHome {
+        fs::create_dir_all(dir).unwrap();
+        if let Some(yaml) = yaml {
+            fs::write(dir.join("config.yaml"), yaml).unwrap();
+        }
+        HermesHome::extra(dir.to_path_buf())
+    }
+
+    fn acme(url: &str) -> serde_json::Value {
+        serde_json::json!({
+            "base_url": url,
+            "api_key": "k",
+            "title_generation_model": "t1",
+            "models": [{ "id": "m1" }],
+        })
+    }
+
+    #[test]
+    #[serial]
+    fn extra_target_write_changes_only_its_own_provider_list() {
+        with_test_home(|| {
+            let primary = get_hermes_config_path();
+            fs::create_dir_all(primary.parent().unwrap()).unwrap();
+            fs::write(&primary, "model:\n  provider: keep\n").unwrap();
+            let home = extra_home(&get_hermes_dir().join("profiles/alpha"), Some(EXTRA_YAML));
+
+            set_provider_in(&home, "acme", acme("https://a.example/v1")).unwrap();
+
+            let raw = fs::read_to_string(home.config_path()).unwrap();
+            let before_list = EXTRA_YAML.split("custom_providers:").next().unwrap();
+            assert!(raw.starts_with(before_list), "{raw}");
+            assert!(raw.ends_with("auxiliary:\n  title_generation:\n    model: t1\n"));
+            let config = read_hermes_config_in(home.dir()).unwrap();
+            let names: Vec<_> = config["custom_providers"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|p| p["name"].as_str().unwrap().to_string())
+                .collect();
+            assert_eq!(names, ["other", "acme"]);
+            assert_eq!(
+                fs::read_to_string(&primary).unwrap(),
+                "model:\n  provider: keep\n"
+            );
+
+            // Removing takes out that one entry and leaves the title model alone.
+            remove_provider_in(&home, "acme").unwrap();
+            assert_eq!(fs::read_to_string(home.config_path()).unwrap(), EXTRA_YAML);
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn extra_target_backups_are_kept_apart_from_the_primary_ones() {
+        with_test_home(|| {
+            let home = extra_home(&get_hermes_dir().join("profiles/alpha"), Some(EXTRA_YAML));
+            let outcome = set_provider_in(&home, "acme", acme("https://a.example/v1")).unwrap();
+            let backup = PathBuf::from(outcome.backup_path.unwrap());
+            let targets = get_app_config_dir().join("backups/hermes/targets");
+            assert_eq!(backup.parent().unwrap().parent().unwrap(), targets);
+            assert_eq!(fs::read_to_string(backup).unwrap(), EXTRA_YAML);
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial]
+    fn extra_target_files_with_keys_stay_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        with_test_home(|| {
+            let profiles = get_hermes_dir().join("profiles");
+            let kept = extra_home(&profiles.join("alpha"), Some(EXTRA_YAML));
+            fs::set_permissions(kept.config_path(), fs::Permissions::from_mode(0o600)).unwrap();
+            let outcome = set_provider_in(&kept, "acme", acme("https://a.example/v1")).unwrap();
+            assert_eq!(mode(&kept.config_path()), 0o600);
+            assert_eq!(mode(Path::new(&outcome.backup_path.unwrap())), 0o600);
+
+            // A profile that had no config.yaml yet gets a private one.
+            let fresh = extra_home(&profiles.join("beta"), None);
+            set_provider_in(&fresh, "acme", acme("https://a.example/v1")).unwrap();
+            assert_eq!(mode(&fresh.config_path()), 0o600);
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn extra_target_write_does_not_recreate_a_deleted_folder() {
+        with_test_home(|| {
+            let dir = get_hermes_dir().join("profiles/gone");
+            let home = HermesHome::extra(dir.clone());
+            assert!(set_provider_in(&home, "acme", acme("https://a.example/v1")).is_err());
+            assert!(!dir.exists());
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn provider_entry_state_compares_what_would_be_written() {
+        with_test_home(|| {
+            let home = extra_home(&get_hermes_dir().join("profiles/alpha"), Some(EXTRA_YAML));
+            let state = |url: &str| provider_entry_state(home.dir(), "acme", &acme(url)).unwrap();
+            assert_eq!(state("https://a.example/v1"), ProviderEntryState::Missing);
+            set_provider_in(&home, "acme", acme("https://a.example/v1")).unwrap();
+            assert_eq!(state("https://a.example/v1"), ProviderEntryState::Current);
+            assert_eq!(state("https://b.example/v1"), ProviderEntryState::Differs);
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn default_provider_is_recognised_in_both_spellings() {
+        with_test_home(|| {
+            let dir = get_hermes_dir().join("profiles/alpha");
+            let uses = |provider: &str| {
+                extra_home(&dir, Some(&format!("model:\n  provider: {provider}\n")));
+                is_default_provider_in(&dir, "acme").unwrap()
+            };
+            assert!(uses("acme"));
+            assert!(uses("custom:acme"));
+            assert!(!uses("other"));
         });
     }
 }

@@ -63,6 +63,9 @@ fn merge_settings_for_save(
     incoming.proxy_client_host = existing.proxy_client_host.clone();
     // 轻量模式状态只由进入 / 退出轻量模式时写，前端缓存里的值总是旧的。
     incoming.lightweight_mode = existing.lightweight_mode;
+    // Changed only by the Hermes target commands; the frontend cache may be stale.
+    incoming.hermes_custom_targets = existing.hermes_custom_targets.clone();
+    incoming.hermes_provider_targets = existing.hermes_provider_targets.clone();
     incoming
 }
 
@@ -606,7 +609,15 @@ mod tests {
 
     #[test]
     fn save_settings_preserves_backend_owned_fields_and_omitted_sync_configs() {
+        let hermes_custom_targets = vec![crate::hermes_targets::HermesCustomTarget {
+            name: "work".to_string(),
+            path: "/srv/work".to_string(),
+        }];
+        let hermes_provider_targets =
+            std::collections::BTreeMap::from([("acme".to_string(), vec!["/srv/work".to_string()])]);
         let existing = AppSettings {
+            hermes_custom_targets: hermes_custom_targets.clone(),
+            hermes_provider_targets: hermes_provider_targets.clone(),
             lightweight_mode: true,
             proxy_client_host: Some("172.25.144.1".to_string()),
             webdav_sync: Some(WebDavSyncSettings {
@@ -626,6 +637,8 @@ mod tests {
 
         let merged = merge_settings_for_save(AppSettings::default(), &existing);
         assert!(merged.lightweight_mode);
+        assert_eq!(merged.hermes_custom_targets, hermes_custom_targets);
+        assert_eq!(merged.hermes_provider_targets, hermes_provider_targets);
         assert_eq!(merged.proxy_client_host.as_deref(), Some("172.25.144.1"));
         assert_eq!(
             merged.webdav_sync.as_ref().map(|v| v.base_url.as_str()),

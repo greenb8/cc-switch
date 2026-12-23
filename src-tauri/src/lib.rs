@@ -29,6 +29,7 @@ mod gemini_mcp;
 mod grok_auth;
 mod grok_config;
 pub mod hermes_config;
+mod hermes_targets;
 mod host_open;
 mod init_status;
 mod jsonc_document;
@@ -1996,6 +1997,10 @@ pub fn run() {
             // Hermes specific
             commands::import_hermes_providers_from_live,
             commands::get_hermes_live_provider_ids,
+            commands::list_hermes_targets,
+            commands::get_hermes_provider_targets,
+            commands::add_hermes_custom_target,
+            commands::remove_hermes_custom_target,
             commands::get_hermes_model_config,
             commands::open_hermes_web_ui,
             commands::launch_hermes_dashboard,
