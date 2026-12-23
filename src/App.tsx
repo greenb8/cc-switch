@@ -1157,12 +1157,14 @@ function App() {
     provider,
     originalId,
     editorSave,
+    hermesTargets,
   }: {
     provider: Provider;
     originalId?: string;
     editorSave?: ProviderEditorSave;
+    hermesTargets?: string[];
   }) => {
-    await updateProvider(provider, originalId, editorSave);
+    await updateProvider(provider, originalId, editorSave, hermesTargets);
   };
 
   const handleConfirmAction = async () => {

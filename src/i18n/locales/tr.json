@@ -3543,6 +3543,28 @@
       "rateLimitDelay": "Hız sınırı gecikmesi (saniye)",
       "rateLimitDelayHint": "Ardışık istekler arasındaki saniye cinsinden minimum gecikme (isteğe bağlı). Sınırsız olarak boş bırakın."
     },
+    "targets": {
+      "title": "Şuraya yaz",
+      "hint": "Sağlayıcı, API anahtarıyla birlikte işaretlenen her Hermes klasöründeki config.yaml dosyasına kaydedilir. Orada yalnızca kendi girdisi değişir.",
+      "loadFailed": "Hermes klasörleri okunamadı: {{error}}",
+      "primaryHint": "Bunu değiştirmek için karttaki Ekle ve Kaldır düğmelerini kullanın.",
+      "status": {
+        "notAdded": "Eklenmedi",
+        "added": "Eklendi",
+        "differs": "Bu karttan farklı. Kaydettiğinizde güncellenir.",
+        "unavailable": "Kullanılamıyor: klasör yok veya config.yaml okunamıyor"
+      },
+      "addCustom": "Başka bir Hermes klasörü ekle",
+      "path": "Klasör",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "Ad",
+      "remove": "{{name}} öğesini listeden kaldır",
+      "removeTitle": "Bu klasör listeden kaldırılsın mı?",
+      "removeMessage": "\"{{name}}\" artık listelenmez ve sağlayıcılar orada güncellenmez. config.yaml değiştirilmez; orada kayıtlı sağlayıcılar API anahtarlarıyla birlikte kalır.",
+      "removeConfirm": "Listeden kaldır",
+      "removeFailed": "Klasör kaldırılamadı",
+      "writeFailed": "Kaydedildi ancak bazı Hermes klasörleri güncellenmedi"
+    },
     "webui": {
       "open": "Hermes Web kullanıcı arayüzünü açın",
       "offline": "Hermes Web kullanıcı arayüzü çalışmıyor. Önce `hermes dashboard` ile başlayın.",
@@ -4814,6 +4836,7 @@
       "noModels": "Model yok",
       "direct": "Doğrudan",
       "hermesManaged": "Hermes tarafından yönetilmektedir",
+      "hermesTargets": "Ek hedefler: {{count}}",
       "defaultModel": "Varsayılan model {{model}}",
       "otherProtocol": "Farklı protokol"
     },

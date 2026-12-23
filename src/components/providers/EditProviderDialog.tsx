@@ -36,6 +36,7 @@ interface EditProviderDialogProps {
     provider: Provider;
     originalId?: string;
     editorSave?: ProviderEditorSave;
+    hermesTargets?: string[];
   }) => Promise<void> | void;
   appId: AppId;
   isProxyTakeover?: boolean; // 代理接管模式下不读取 live（避免显示被接管后的代理配置）
@@ -351,6 +352,9 @@ export function EditProviderDialog({
           originalId: provider.id,
           ...(editorView
             ? { editorSave: { base: editorView.settings, onConflict } }
+            : {}),
+          ...(values.hermesTargets
+            ? { hermesTargets: values.hermesTargets }
             : {}),
         });
         if (currentFormSessionToken.current === formSessionToken) closeDialog();

@@ -3630,6 +3630,28 @@
       "rateLimitDelay": "請求間隔（秒）",
       "rateLimitDelayHint": "連續請求間的最小間隔秒數（選填）。留空表示無限制。"
     },
+    "targets": {
+      "title": "寫入到",
+      "hint": "供應商（包括 API Key）會儲存到每個勾選的 Hermes 目錄的 config.yaml，只變更它自己的項目。",
+      "loadFailed": "無法讀取 Hermes 目錄：{{error}}",
+      "primaryHint": "這一項請用卡片上的「加入」和「移除」按鈕修改。",
+      "status": {
+        "notAdded": "未新增",
+        "added": "已新增",
+        "differs": "與此卡片不同，儲存後會更新",
+        "unavailable": "無法使用：資料夾不存在，或無法讀取其中的 config.yaml"
+      },
+      "addCustom": "新增其他 Hermes 目錄",
+      "path": "資料夾",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "名稱",
+      "remove": "從清單中移除 {{name}}",
+      "removeTitle": "從清單中移除此資料夾？",
+      "removeMessage": "「{{name}}」將不再出現在清單中，供應商也不再同步到該處。其中的 config.yaml 不會變更，已儲存的供應商（包括 API Key）會保留。",
+      "removeConfirm": "從清單移除",
+      "removeFailed": "無法移除此資料夾",
+      "writeFailed": "已儲存，但部分 Hermes 目錄未更新"
+    },
     "webui": {
       "open": "開啟 Hermes Web UI",
       "offline": "Hermes Web UI 未啟動，請先執行 `hermes dashboard` 啟動服務。",
@@ -4901,6 +4923,7 @@
       "noModels": "沒有模型",
       "direct": "直連",
       "hermesManaged": "Hermes 託管",
+      "hermesTargets": "其他目標：{{count}}",
       "defaultModel": "預設模型 {{model}}",
       "otherProtocol": "協定不同"
     },

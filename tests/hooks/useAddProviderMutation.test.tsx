@@ -377,6 +377,45 @@ describe("useAddProviderMutation", () => {
     expect(added.provider.id).toBe("pi-provider");
   });
 
+  it("sends the Hermes ticks beside the provider and names each target that was not written", async () => {
+    apiMocks.add.mockResolvedValueOnce({
+      clientConfigChanged: true,
+      hermesTargetFailures: [{ name: "alpha", error: "permission denied" }],
+    });
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useAddProviderMutation("hermes"), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        name: "Acme",
+        providerKey: "acme",
+        settingsConfig: {},
+        addToLive: false,
+        hermesTargets: ["/h/profiles/alpha"],
+      });
+    });
+
+    expect(apiMocks.add).toHaveBeenCalledWith(
+      {
+        id: "acme",
+        name: "Acme",
+        settingsConfig: {},
+        createdAt: expect.any(Number),
+      },
+      "hermes",
+      false,
+      undefined,
+      ["/h/profiles/alpha"],
+    );
+    expect(toastMocks.warning).toHaveBeenCalledWith(
+      "hermes.targets.writeFailed",
+      expect.objectContaining({ description: "alpha: permission denied" }),
+    );
+    expect(toastMocks.success).not.toHaveBeenCalled();
+  });
+
   it("reports a Pi provider add failure", async () => {
     apiMocks.add.mockRejectedValueOnce(new Error("provider add failed"));
     const { wrapper } = createWrapper();

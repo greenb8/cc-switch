@@ -42,6 +42,7 @@ vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -133,6 +134,43 @@ describe("useUpdateProviderMutation", () => {
     expect(invalidateSpy).not.toHaveBeenCalledWith({
       queryKey: usageKeys.all,
     });
+  });
+
+  it("sends the Hermes ticks and names each target that was not written", async () => {
+    apiMocks.update.mockResolvedValueOnce({
+      clientConfigChanged: true,
+      hermesTargetFailures: [
+        { name: "alpha", error: "permission denied" },
+        { name: "beta", error: "config is locked" },
+      ],
+    });
+    const { wrapper } = createWrapper();
+    const provider = createProvider({ id: "acme" });
+    const { result } = renderHook(() => useUpdateProviderMutation("hermes"), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        provider,
+        hermesTargets: ["/h/profiles/alpha"],
+      });
+    });
+
+    expect(apiMocks.update).toHaveBeenCalledWith(
+      provider,
+      "hermes",
+      undefined,
+      undefined,
+      ["/h/profiles/alpha"],
+    );
+    expect(toast.warning).toHaveBeenCalledWith(
+      "hermes.targets.writeFailed",
+      expect.objectContaining({
+        description: "alpha: permission denied\nbeta: config is locked",
+      }),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("refreshes Pi provider caches even when an update fails", async () => {

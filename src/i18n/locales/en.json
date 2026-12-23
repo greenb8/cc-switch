@@ -3630,6 +3630,28 @@
       "rateLimitDelay": "Rate limit delay (seconds)",
       "rateLimitDelayHint": "Minimum delay in seconds between consecutive requests (optional). Leave empty for no limit."
     },
+    "targets": {
+      "title": "Write to",
+      "hint": "The provider, including its API key, is saved in config.yaml in every ticked Hermes folder. Only its own entry there changes.",
+      "loadFailed": "Couldn't read the Hermes folders: {{error}}",
+      "primaryHint": "Use the Add and Remove buttons on the card to change this one.",
+      "status": {
+        "notAdded": "Not added",
+        "added": "Added",
+        "differs": "Differs from this card. Saving updates it.",
+        "unavailable": "Unavailable: the folder is missing or its config.yaml can't be read"
+      },
+      "addCustom": "Add another Hermes folder",
+      "path": "Folder",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "Name",
+      "remove": "Remove {{name}} from the list",
+      "removeTitle": "Remove this folder from the list?",
+      "removeMessage": "\"{{name}}\" will no longer be offered, and providers will stop being updated there. Its config.yaml is not changed, so providers already saved there stay, including their API keys.",
+      "removeConfirm": "Remove from list",
+      "removeFailed": "Couldn't remove the folder",
+      "writeFailed": "Saved, but some Hermes folders were not updated"
+    },
     "webui": {
       "open": "Open Hermes Web UI",
       "offline": "Hermes Web UI is not running. Start it with `hermes dashboard` first.",
@@ -4901,6 +4923,7 @@
       "noModels": "No models",
       "direct": "Direct",
       "hermesManaged": "Managed by Hermes",
+      "hermesTargets": "Extra targets: {{count}}",
       "defaultModel": "Default model {{model}}",
       "otherProtocol": "Other protocol"
     },

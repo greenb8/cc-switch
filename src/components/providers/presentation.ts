@@ -779,6 +779,8 @@ export interface AdditiveInput {
   /** Hermes：model.provider 指向的那家 */
   hermesCurrentId?: string | null;
   isHermesManaged?: (provider: Provider) => boolean;
+  /** Hermes：每家另外写入的目录名称 */
+  hermesTargetNames?: Record<string, string[]>;
   /** Pi / Oh My Pi：读不到当前配置时一律不能改 */
   piStateUnavailable?: boolean;
   /** Kimi：原生 default_model 别名所属的供应商。 */
@@ -1410,6 +1412,17 @@ export function buildAdditiveSections(input: AdditiveInput): ProviderSection[] {
         label: t("providerCard.chip.hermesManaged"),
         tone: "outline",
         title: t("provider.managedByHermesHint"),
+      });
+    }
+    const extraTargets = input.hermesTargetNames?.[p.id];
+    if (extraTargets?.length) {
+      chips.push({
+        key: "hermesTargets",
+        label: t("providerCard.chip.hermesTargets", {
+          count: extraTargets.length,
+        }),
+        tone: "outline",
+        title: extraTargets.join(", "),
       });
     }
     const readOnlyReason = managed

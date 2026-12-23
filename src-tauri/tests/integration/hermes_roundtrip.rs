@@ -121,3 +121,34 @@ fn get_providers_surfaces_rate_limit_delay_and_key_env() {
         );
     });
 }
+
+/// 没有勾选其它目标时，编辑供应商只动主目录，旁边的 profile 一个字节都不变。
+#[test]
+fn a_provider_without_extra_targets_leaves_profiles_alone() {
+    with_temp_hermes_dir(|dir| {
+        let profile = dir.join("profiles/alpha");
+        std::fs::create_dir_all(&profile).expect("create profile");
+        let yaml = "# mine\nmodel:\n  provider: other\n";
+        std::fs::write(profile.join("config.yaml"), yaml).expect("seed profile");
+        std::fs::write(dir.join("config.yaml"), "").expect("seed config.yaml");
+
+        hermes_config::set_provider(
+            "myhost",
+            serde_json::json!({ "name": "myhost", "base_url": "https://api.example.com/v1" }),
+        )
+        .expect("set_provider");
+
+        let written = std::fs::read_to_string(dir.join("config.yaml")).expect("read config");
+        assert!(written.contains("myhost"));
+        assert_eq!(
+            std::fs::read_to_string(profile.join("config.yaml")).expect("read profile"),
+            yaml
+        );
+        let entries: Vec<_> = std::fs::read_dir(&profile).expect("list profile").collect();
+        assert_eq!(
+            entries.len(),
+            1,
+            "no lock or backup may appear in a profile"
+        );
+    });
+}

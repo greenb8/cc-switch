@@ -40,6 +40,8 @@ export interface SwitchResult {
 
 export interface ProviderMutationResult {
   clientConfigChanged: boolean;
+  /** Extra Hermes targets the saved provider could not be written to */
+  hermesTargetFailures?: { name: string; error: string }[];
 }
 
 export interface OpenTerminalOptions {
@@ -118,12 +120,14 @@ export const providersApi = {
     appId: AppId,
     addToLive?: boolean,
     editorSave?: ProviderEditorSave,
+    hermesTargets?: string[],
   ): Promise<ProviderMutationResult> {
     return await invoke("add_provider", {
       provider,
       app: appId,
       addToLive,
       ...(editorSave ? { editorSave } : {}),
+      ...(hermesTargets ? { hermesTargets } : {}),
     });
   },
 
@@ -132,12 +136,14 @@ export const providersApi = {
     appId: AppId,
     originalId?: string,
     editorSave?: ProviderEditorSave,
+    hermesTargets?: string[],
   ): Promise<ProviderMutationResult> {
     return await invoke("update_provider", {
       provider,
       app: appId,
       originalId,
       ...(editorSave ? { editorSave } : {}),
+      ...(hermesTargets ? { hermesTargets } : {}),
     });
   },
 

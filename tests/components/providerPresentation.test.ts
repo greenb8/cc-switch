@@ -992,6 +992,29 @@ describe("buildAdditiveSections", () => {
     ).toBe("provider.managedByHermesHint");
   });
 
+  it("names the extra Hermes homes a provider is written to", () => {
+    const other = provider("other");
+    const sections = buildAdditiveSections({
+      app: "hermes",
+      t,
+      providers: [relay, other],
+      isInConfig: (p) => p.id === "other",
+      hermesTargetNames: { relay: ["alpha", "beta"] },
+      actions: additiveActions(),
+    });
+
+    // Shown on a card that is only in extra homes, too.
+    expect(item(sections, "relay").chips).toEqual([
+      {
+        key: "hermesTargets",
+        label: "providerCard.chip.hermesTargets:2",
+        tone: "outline",
+        title: "alpha, beta",
+      },
+    ]);
+    expect(item(sections, "other").chips).toEqual([]);
+  });
+
   it("puts Hermes set-default in the more menu like other additive apps", () => {
     const other = provider("other");
     const actions = additiveActions();

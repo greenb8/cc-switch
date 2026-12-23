@@ -3630,6 +3630,28 @@
       "rateLimitDelay": "请求间隔（秒）",
       "rateLimitDelayHint": "连续请求间的最小间隔秒数（可选）。留空表示无限制。"
     },
+    "targets": {
+      "title": "写入到",
+      "hint": "供应商（包括 API Key）会保存到每个勾选的 Hermes 目录的 config.yaml，只改动它自己的条目。",
+      "loadFailed": "无法读取 Hermes 目录：{{error}}",
+      "primaryHint": "这一项请用卡片上的「添加」和「移除」按钮修改。",
+      "status": {
+        "notAdded": "未添加",
+        "added": "已添加",
+        "differs": "与此卡片不同，保存后会更新",
+        "unavailable": "不可用：文件夹不存在，或无法读取其中的 config.yaml"
+      },
+      "addCustom": "添加其他 Hermes 目录",
+      "path": "文件夹",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "名称",
+      "remove": "从列表中移除 {{name}}",
+      "removeTitle": "从列表中移除此文件夹？",
+      "removeMessage": "「{{name}}」将不再出现在列表中，供应商也不再同步到该处。其中的 config.yaml 不会改动，已保存的供应商（包括 API Key）会保留。",
+      "removeConfirm": "从列表移除",
+      "removeFailed": "无法移除此文件夹",
+      "writeFailed": "已保存，但部分 Hermes 目录未更新"
+    },
     "webui": {
       "open": "打开 Hermes Web UI",
       "offline": "Hermes Web UI 未启动，请先运行 `hermes dashboard` 启动服务。",
@@ -4901,6 +4923,7 @@
       "noModels": "没有模型",
       "direct": "直连",
       "hermesManaged": "Hermes 托管",
+      "hermesTargets": "其他目标：{{count}}",
       "defaultModel": "默认模型 {{model}}",
       "otherProtocol": "协议不同"
     },

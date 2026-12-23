@@ -28,6 +28,8 @@ export const hermesKeys = {
   all: ["hermes"] as const,
   liveProviderIds: ["hermes", "liveProviderIds"] as const,
   modelConfig: ["hermes", "modelConfig"] as const,
+  targets: ["hermes", "targets"] as const,
+  providerTargets: ["hermes", "providerTargets"] as const,
   memory: (kind: HermesMemoryKind) => ["hermes", "memory", kind] as const,
   memoryLimits: ["hermes", "memoryLimits"] as const,
   configDir: ["hermes", "configDir"] as const,
@@ -42,6 +44,8 @@ export function invalidateHermesProviderCaches(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: hermesKeys.liveProviderIds }),
     queryClient.invalidateQueries({ queryKey: hermesKeys.modelConfig }),
+    queryClient.invalidateQueries({ queryKey: hermesKeys.targets }),
+    queryClient.invalidateQueries({ queryKey: hermesKeys.providerTargets }),
   ]);
 }
 
@@ -61,6 +65,23 @@ export function useHermesModelConfig(enabled: boolean) {
   return useQuery({
     queryKey: hermesKeys.modelConfig,
     queryFn: () => hermesApi.getModelConfig(),
+    enabled,
+  });
+}
+
+/** Homes a provider can be written to; with an id, also that provider's ticks. */
+export function useHermesTargets(providerId?: string) {
+  return useQuery({
+    queryKey: [...hermesKeys.targets, providerId ?? null],
+    queryFn: () => hermesApi.listTargets(providerId),
+  });
+}
+
+/** Names of the extra targets of each provider that has some, for the cards. */
+export function useHermesProviderTargets(enabled: boolean) {
+  return useQuery({
+    queryKey: hermesKeys.providerTargets,
+    queryFn: () => hermesApi.getProviderTargets(),
     enabled,
   });
 }
@@ -98,6 +119,30 @@ export function useHermesConfigDir(enabled: boolean) {
 // ============================================================
 // Mutation hooks
 // ============================================================
+
+/** The caller shows the error next to the folder that was refused. */
+export function useAddHermesCustomTarget() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, path }: { name: string; path: string }) =>
+      hermesApi.addCustomTarget(name, path),
+    onSuccess: () => invalidateHermesProviderCaches(queryClient),
+  });
+}
+
+export function useRemoveHermesCustomTarget() {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: (path: string) => hermesApi.removeCustomTarget(path),
+    onSuccess: () => invalidateHermesProviderCaches(queryClient),
+    onError: (error) => {
+      toast.error(t("hermes.targets.removeFailed"), {
+        description: extractErrorMessage(error) || undefined,
+      });
+    },
+  });
+}
 
 /**
  * Save a Hermes memory file atomically and refresh the corresponding query.

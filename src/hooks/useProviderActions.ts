@@ -97,6 +97,7 @@ export function useProviderActions(
         ensureClaudeDesktopOfficialSeed?: boolean;
         ensureGrokBuildOfficialSeed?: boolean;
         editorSave?: ProviderEditorSave;
+        hermesTargets?: string[];
       },
     ) => {
       // 套餐地址注入 token_plan；不是套餐时，88API 等默认启用的余额供应商注入 balance
@@ -167,11 +168,13 @@ export function useProviderActions(
       provider: Provider,
       originalId?: string,
       editorSave?: ProviderEditorSave,
+      hermesTargets?: string[],
     ) => {
       await updateProviderMutation.mutateAsync({
         provider,
         originalId,
         editorSave,
+        hermesTargets,
       });
 
       // OpenClaw: 编辑时新加的模型也登记到 /model 列表。只写进配置的供应商才登记，

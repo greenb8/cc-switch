@@ -86,6 +86,10 @@ import {
 import { OPENCODE_FIELD_IDS, OpenCodeFormFields } from "./OpenCodeFormFields";
 import { OpenClawFormFields, openclawModelIdField } from "./OpenClawFormFields";
 import { HermesFormFields, hermesModelIdField } from "./HermesFormFields";
+import {
+  HermesTargetPicker,
+  type HermesTargetChoice,
+} from "@/components/hermes/HermesTargetPicker";
 import { ZCodeFormFields } from "./ZCodeFormFields";
 import type { UniversalProviderPreset } from "@/config/universalProviderPresets";
 import {
@@ -1422,6 +1426,8 @@ function ProviderFormFull({
     data: hermesLiveProviderIds = [],
     isLoading: isHermesLiveProviderIdsLoading,
   } = useHermesLiveProviderIds(appId === "hermes");
+  const [hermesTargetChoice, setHermesTargetChoice] =
+    useState<HermesTargetChoice>({});
 
   // ZCode 表单状态：直接从本地 state 重建配置，不回读 settingsConfig，
   // 避免兄弟 hook 的过期读取问题。
@@ -2189,6 +2195,8 @@ function ProviderFormFull({
       payload.providerKey = openclawForm.openclawProviderKey;
     } else if (appId === "hermes") {
       payload.providerKey = hermesForm.hermesProviderKey;
+      payload.addToLive = hermesTargetChoice.addToPrimary;
+      payload.hermesTargets = hermesTargetChoice.extra;
     } else if (appId === "zcode") {
       payload.providerKey = zcodeForm.zcodeProviderKey;
     }
@@ -3285,6 +3293,13 @@ function ProviderFormFull({
               errorFor={errorFor}
             />
           )}
+          {appId === "hermes" && (
+            <HermesTargetPicker
+              providerId={isEditMode ? providerId : undefined}
+              value={hermesTargetChoice}
+              onChange={setHermesTargetChoice}
+            />
+          )}
 
           {/* ZCode 专属字段 */}
           {appId === "zcode" && (
@@ -3503,4 +3518,6 @@ export type ProviderFormValues = ProviderFormData & {
   meta?: ProviderMeta;
   providerKey?: string; // OpenCode/OpenClaw: user-defined provider key
   suggestedDefaults?: OpenClawSuggestedDefaults; // OpenClaw: suggested default model configuration
+  addToLive?: boolean; // Hermes: false saves a new provider without writing it to the primary home
+  hermesTargets?: string[]; // Hermes: folders of the ticked extra targets, when the user changed them
 };

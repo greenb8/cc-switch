@@ -49,6 +49,8 @@ interface AddProviderDialogProps {
       ensureClaudeDesktopOfficialSeed?: boolean;
       ensureGrokBuildOfficialSeed?: boolean;
       editorSave?: ProviderEditorSave;
+      addToLive?: boolean;
+      hermesTargets?: string[];
     },
   ) => Promise<void> | void;
   /** 从供应商页哪一格打开的，见 ProviderForm 的同名参数 */
@@ -318,6 +320,8 @@ export function AddProviderDialog({
         suggestedDefaults?: OpenClawSuggestedDefaults;
         ensureClaudeDesktopOfficialSeed?: boolean;
         ensureGrokBuildOfficialSeed?: boolean;
+        addToLive?: boolean;
+        hermesTargets?: string[];
       } = {
         name: values.name.trim(),
         notes: values.notes?.trim() || undefined,
@@ -497,6 +501,15 @@ export function AddProviderDialog({
       // OpenClaw: pass suggestedDefaults for model registration
       if (appId === "openclaw" && values.suggestedDefaults) {
         providerData.suggestedDefaults = values.suggestedDefaults;
+      }
+
+      if (appId === "hermes") {
+        if (values.addToLive !== undefined) {
+          providerData.addToLive = values.addToLive;
+        }
+        if (values.hermesTargets) {
+          providerData.hermesTargets = values.hermesTargets;
+        }
       }
 
       const editorBase =

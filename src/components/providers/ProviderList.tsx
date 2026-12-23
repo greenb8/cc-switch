@@ -36,6 +36,7 @@ import {
 import {
   useHermesLiveProviderIds,
   useHermesModelConfig,
+  useHermesProviderTargets,
 } from "@/hooks/useHermes";
 import { useZcodeLiveProviderIds } from "@/hooks/useZcode";
 import { useStreamCheck } from "@/hooks/useStreamCheck";
@@ -171,6 +172,9 @@ export function ProviderList({
     error: zcodeLiveIdsError,
   } = useZcodeLiveProviderIds(appId === "zcode");
   const { data: hermesModelConfig } = useHermesModelConfig(appId === "hermes");
+  const { data: hermesTargetNames } = useHermesProviderTargets(
+    appId === "hermes",
+  );
   const { data: openclawDefaultModel } = useOpenClawDefaultModel(
     appId === "openclaw",
   );
@@ -458,6 +462,7 @@ export function ProviderList({
         (!hermesLiveIds ||
           !!hermesLiveIdsError ||
           hermesLiveIds.includes(provider.id)),
+      hermesTargetNames,
       piStateUnavailable: appHas(appId, "piFamily") && !isPiStateReady,
       kimiCurrentId: currentProviderId,
       workbuddyOfficial,
@@ -502,6 +507,7 @@ export function ProviderList({
     hermesLiveIds,
     hermesLiveIdsError,
     hermesModelConfig?.provider,
+    hermesTargetNames,
     isPiStateReady,
     currentProviderId,
     codebuddyAccounts,

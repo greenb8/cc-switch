@@ -3630,6 +3630,28 @@
       "rateLimitDelay": "リクエスト間隔（秒）",
       "rateLimitDelayHint": "連続したリクエスト間の最小待機秒数（任意）。空欄の場合は制限なし。"
     },
+    "targets": {
+      "title": "書き込み先",
+      "hint": "プロバイダーは API キーを含めて、チェックした各 Hermes フォルダーの config.yaml に保存されます。変更されるのはそのプロバイダーの項目だけです。",
+      "loadFailed": "Hermes フォルダーを読み取れません：{{error}}",
+      "primaryHint": "この項目はカードの「追加」「削除」ボタンで変更してください。",
+      "status": {
+        "notAdded": "未追加",
+        "added": "追加済み",
+        "differs": "このカードと内容が異なります。保存すると更新されます。",
+        "unavailable": "利用不可：フォルダーがないか、config.yaml を読み取れません"
+      },
+      "addCustom": "別の Hermes フォルダーを追加",
+      "path": "フォルダー",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "名前",
+      "remove": "{{name}} をリストから削除",
+      "removeTitle": "このフォルダーをリストから削除しますか？",
+      "removeMessage": "「{{name}}」はリストに表示されなくなり、プロバイダーの更新も反映されなくなります。config.yaml は変更されないため、保存済みのプロバイダーは API キーを含めてそのまま残ります。",
+      "removeConfirm": "リストから削除",
+      "removeFailed": "フォルダーを削除できませんでした",
+      "writeFailed": "保存しましたが、一部の Hermes フォルダーは更新されていません"
+    },
     "webui": {
       "open": "Hermes Web UI を開く",
       "offline": "Hermes Web UI が起動していません。まず `hermes dashboard` を実行してください。",
@@ -4901,6 +4923,7 @@
       "noModels": "モデルなし",
       "direct": "直接接続",
       "hermesManaged": "Hermes 管理",
+      "hermesTargets": "他の書き込み先：{{count}}",
       "defaultModel": "既定モデル {{model}}",
       "otherProtocol": "プロトコルが異なる"
     },

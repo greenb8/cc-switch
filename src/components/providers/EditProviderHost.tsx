@@ -24,6 +24,7 @@ interface EditProviderHostProps {
     provider: Provider;
     originalId?: string;
     editorSave?: ProviderEditorSave;
+    hermesTargets?: string[];
   }) => Promise<void> | void;
   isProxyTakeover: boolean;
   currentProviderId: string;

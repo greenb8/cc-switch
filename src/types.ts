@@ -1144,6 +1144,17 @@ export interface HermesModelConfig {
   [key: string]: unknown;
 }
 
+/** A Hermes home a provider can be written to. `path` identifies it. */
+export interface HermesTarget {
+  path: string;
+  name: string;
+  kind: "primary" | "profile" | "custom";
+  /** Ticked for the provider asked about; always false for the primary home. */
+  selected: boolean;
+  /** What the config in that folder holds for the provider now. */
+  status: "notAdded" | "added" | "differs" | "unavailable";
+}
+
 export type HermesMemoryKind = "memory" | "user";
 
 export interface HermesMemoryLimits {

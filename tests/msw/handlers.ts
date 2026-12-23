@@ -679,6 +679,8 @@ export const handlers = [
     },
   ),
   http.post(`${TAURI_ENDPOINT}/get_hermes_model_config`, () => success(null)),
+  http.post(`${TAURI_ENDPOINT}/list_hermes_targets`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/get_hermes_provider_targets`, () => success({})),
   http.post(`${TAURI_ENDPOINT}/get_openclaw_env`, () => success({})),
   http.post(`${TAURI_ENDPOINT}/get_current_omo_provider_id`, () => success("")),
   http.post(`${TAURI_ENDPOINT}/get_current_omo_slim_provider_id`, () =>

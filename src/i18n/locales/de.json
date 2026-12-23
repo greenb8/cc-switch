@@ -3630,6 +3630,28 @@
       "rateLimitDelay": "Verzögerung bei Ratenbegrenzung (Sekunden)",
       "rateLimitDelayHint": "Minimale Verzögerung in Sekunden zwischen aufeinanderfolgenden Anfragen (optional). Leer lassen für kein Limit."
     },
+    "targets": {
+      "title": "Schreiben in",
+      "hint": "Der Anbieter wird samt API-Schlüssel in der config.yaml jedes markierten Hermes-Ordners gespeichert. Nur sein eigener Eintrag ändert sich dort.",
+      "loadFailed": "Hermes-Ordner konnten nicht gelesen werden: {{error}}",
+      "primaryHint": "Ändern Sie diesen Ordner mit den Schaltflächen „Hinzufügen“ und „Entfernen“ auf der Karte.",
+      "status": {
+        "notAdded": "Nicht hinzugefügt",
+        "added": "Hinzugefügt",
+        "differs": "Weicht von dieser Karte ab. Beim Speichern wird er aktualisiert.",
+        "unavailable": "Nicht verfügbar: Der Ordner fehlt oder seine config.yaml ist nicht lesbar"
+      },
+      "addCustom": "Weiteren Hermes-Ordner hinzufügen",
+      "path": "Ordner",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "Name",
+      "remove": "{{name}} aus der Liste entfernen",
+      "removeTitle": "Diesen Ordner aus der Liste entfernen?",
+      "removeMessage": "„{{name}}“ wird nicht mehr angeboten, und Anbieter werden dort nicht mehr aktualisiert. Die config.yaml bleibt unverändert: Dort gespeicherte Anbieter samt API-Schlüsseln bleiben erhalten.",
+      "removeConfirm": "Aus der Liste entfernen",
+      "removeFailed": "Der Ordner konnte nicht entfernt werden",
+      "writeFailed": "Gespeichert, aber einige Hermes-Ordner wurden nicht aktualisiert"
+    },
     "webui": {
       "open": "Hermes Web UI öffnen",
       "offline": "Hermes Web UI läuft nicht. Starten Sie es zuerst mit `hermes dashboard`.",
@@ -4901,6 +4923,7 @@
       "noModels": "Keine Modelle",
       "direct": "Direkt",
       "hermesManaged": "Von Hermes verwaltet",
+      "hermesTargets": "Weitere Ziele: {{count}}",
       "defaultModel": "Standardmodell {{model}}",
       "otherProtocol": "Anderes Protokoll"
     },

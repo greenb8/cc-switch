@@ -3,6 +3,7 @@ import type {
   HermesMemoryKind,
   HermesMemoryLimits,
   HermesModelConfig,
+  HermesTarget,
 } from "@/types";
 
 /**
@@ -18,6 +19,25 @@ import type {
 export const hermesApi = {
   async getModelConfig(): Promise<HermesModelConfig | null> {
     return await invoke("get_hermes_model_config");
+  },
+
+  /** Homes a provider can be written to, with that provider's ticks when given. */
+  async listTargets(providerId?: string): Promise<HermesTarget[]> {
+    return await invoke("list_hermes_targets", { providerId });
+  },
+
+  /** Names of the extra targets of each provider that has some. */
+  async getProviderTargets(): Promise<Record<string, string[]>> {
+    return await invoke("get_hermes_provider_targets");
+  },
+
+  async addCustomTarget(name: string, path: string): Promise<void> {
+    await invoke("add_hermes_custom_target", { name, path });
+  },
+
+  /** Forget a custom target. The config in that folder is left as it is. */
+  async removeCustomTarget(path: string): Promise<void> {
+    await invoke("remove_hermes_custom_target", { path });
   },
 
   /**

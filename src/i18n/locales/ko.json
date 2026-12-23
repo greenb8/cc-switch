@@ -3630,6 +3630,28 @@
       "rateLimitDelay": "요청 간격 (초)",
       "rateLimitDelayHint": "연속 요청 간의 최소 지연 시간(초)입니다(선택 사항). 제한이 없으면 비워 두세요."
     },
+    "targets": {
+      "title": "저장 위치",
+      "hint": "공급자는 API 키를 포함하여 선택한 각 Hermes 폴더의 config.yaml에 저장됩니다. 해당 공급자의 항목만 변경됩니다.",
+      "loadFailed": "Hermes 폴더를 읽을 수 없습니다: {{error}}",
+      "primaryHint": "이 항목은 카드의 추가 및 제거 버튼으로 변경하세요.",
+      "status": {
+        "notAdded": "추가되지 않음",
+        "added": "추가됨",
+        "differs": "이 카드와 다릅니다. 저장하면 업데이트됩니다.",
+        "unavailable": "사용할 수 없음: 폴더가 없거나 config.yaml을 읽을 수 없습니다"
+      },
+      "addCustom": "다른 Hermes 폴더 추가",
+      "path": "폴더",
+      "pathPlaceholder": "/path/to/hermes-home",
+      "name": "이름",
+      "remove": "목록에서 {{name}} 제거",
+      "removeTitle": "이 폴더를 목록에서 제거할까요?",
+      "removeMessage": "\"{{name}}\"은(는) 더 이상 목록에 표시되지 않으며 공급자도 업데이트되지 않습니다. config.yaml은 변경되지 않으므로 이미 저장된 공급자는 API 키를 포함하여 그대로 남습니다.",
+      "removeConfirm": "목록에서 제거",
+      "removeFailed": "폴더를 제거할 수 없습니다",
+      "writeFailed": "저장했지만 일부 Hermes 폴더는 업데이트되지 않았습니다"
+    },
     "webui": {
       "open": "Hermes 웹 UI 열기",
       "offline": "Hermes 웹 UI가 실행되고 있지 않습니다. 먼저 `hermes dashboard`로 시작하세요.",
@@ -4901,6 +4923,7 @@
       "noModels": "모델 없음",
       "direct": "직접 연결",
       "hermesManaged": "Hermes에서 관리함",
+      "hermesTargets": "추가 대상: {{count}}",
       "defaultModel": "기본 모델 {{model}}",
       "otherProtocol": "다른 프로토콜"
     },

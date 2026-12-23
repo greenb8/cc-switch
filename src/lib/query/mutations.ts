@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
@@ -44,6 +45,21 @@ function extractClientConfigChanged(
   );
 }
 
+/** The provider is saved, but some extra Hermes targets were not written: name each one. */
+function showHermesTargetFailures(
+  failures: NonNullable<ProviderMutationResult["hermesTargetFailures"]>,
+  t: TFunction,
+) {
+  toast.warning(t("hermes.targets.writeFailed"), {
+    description: failures
+      .map(({ name, error }) => `${name}: ${error}`)
+      .join("\n"),
+    descriptionClassName: "whitespace-pre-line",
+    closeButton: true,
+    duration: 10_000,
+  });
+}
+
 export const useAddProviderMutation = (appId: AppId) => {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -56,6 +72,7 @@ export const useAddProviderMutation = (appId: AppId) => {
         ensureClaudeDesktopOfficialSeed?: boolean;
         ensureGrokBuildOfficialSeed?: boolean;
         editorSave?: ProviderEditorSave;
+        hermesTargets?: string[];
       },
     ) => {
       const {
@@ -64,6 +81,7 @@ export const useAddProviderMutation = (appId: AppId) => {
         ensureClaudeDesktopOfficialSeed,
         ensureGrokBuildOfficialSeed,
         editorSave,
+        hermesTargets,
         ...rest
       } = providerInput;
 
@@ -135,11 +153,13 @@ export const useAddProviderMutation = (appId: AppId) => {
         appId,
         liveTarget,
         editorSave,
+        ...(hermesTargets ? ([hermesTargets] as const) : []),
       );
       return {
         provider: newProvider,
         alreadyExisted: false,
         clientConfigChanged: extractClientConfigChanged(mutation),
+        hermesTargetFailures: mutation?.hermesTargetFailures,
       };
     },
     onSuccess: async (result) => {
@@ -194,6 +214,8 @@ export const useAddProviderMutation = (appId: AppId) => {
             closeButton: true,
           },
         );
+      } else if (result.hermesTargetFailures?.length) {
+        showHermesTargetFailures(result.hermesTargetFailures, t);
       } else {
         const addedMessage = t("notifications.providerAdded", {
           defaultValue: "供应商已添加",
@@ -269,24 +291,28 @@ export const useUpdateProviderMutation = (appId: AppId) => {
       provider,
       originalId,
       editorSave,
+      hermesTargets,
     }: {
       provider: Provider;
       originalId?: string;
       editorSave?: ProviderEditorSave;
+      hermesTargets?: string[];
     }) => {
       const mutation = await providersApi.update(
         provider,
         appId,
         originalId,
         editorSave,
+        ...(hermesTargets ? ([hermesTargets] as const) : []),
       );
       return {
         provider,
         clientConfigChanged: extractClientConfigChanged(mutation),
+        hermesTargetFailures: mutation?.hermesTargetFailures,
       };
     },
     onSuccess: async (result, variables) => {
-      const { provider, clientConfigChanged } = result;
+      const { provider, clientConfigChanged, hermesTargetFailures } = result;
       await queryClient.invalidateQueries({ queryKey: ["providers", appId] });
       await queryClient.invalidateQueries({
         queryKey: usageKeys.script(provider.id, appId),
@@ -310,7 +336,9 @@ export const useUpdateProviderMutation = (appId: AppId) => {
       const updateMessage = t("notifications.updateSuccess", {
         defaultValue: "供应商更新成功",
       });
-      if (
+      if (hermesTargetFailures?.length) {
+        showHermesTargetFailures(hermesTargetFailures, t);
+      } else if (
         clientConfigChanged &&
         appHas(appId, "desktopApp") &&
         appHas(appId, "restartToApply")
