@@ -1564,7 +1564,7 @@ function ProviderFormFull({
     if (appId === "hermes") {
       return (
         hermesLiveProviderIds.includes(providerId) ||
-        providerId in hermesProviderTargets
+        Object.keys(hermesProviderTargets).includes(providerId)
       );
     }
     if (appId === "zcode") {

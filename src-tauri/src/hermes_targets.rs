@@ -1228,6 +1228,23 @@ custom_providers:
 
     #[test]
     #[serial]
+    fn a_rename_does_not_follow_ticks_left_under_the_new_key() {
+        let homes = Homes::new();
+        let alpha = homes.profile("alpha");
+        homes.add(false, &[]);
+        // Left behind by a provider that is gone, e.g. after restoring a database.
+        store_ticks("renamed", ids(&[&alpha])).unwrap();
+        let mut renamed = acme("https://a.example/v1");
+        renamed.id = "renamed".into();
+
+        update_provider(&homes.state, Some("acme"), renamed, None).unwrap();
+
+        assert_eq!(config(&alpha), CONFIG);
+        assert!(!is_ticked("renamed"));
+    }
+
+    #[test]
+    #[serial]
     fn a_new_provider_does_not_take_over_an_entry_a_target_already_has() {
         let homes = Homes::new();
         let alpha = homes.profile("alpha");

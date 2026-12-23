@@ -7335,6 +7335,10 @@ impl ProviderService {
                 )));
             }
 
+            // As when adding: ticks left behind under the new key are not this provider's.
+            if app_type == AppType::Hermes {
+                crate::hermes_targets::forget(&provider.id)?;
+            }
             Self::set_provider_live_config_managed(&mut provider, false);
             let was_current = crate::mode::current::local_direct_pointer(&app_type).as_deref()
                 == Some(original_id.as_str());
