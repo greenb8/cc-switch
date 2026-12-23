@@ -3649,6 +3649,9 @@
       "removeTitle": "从列表中移除此文件夹？",
       "removeMessage": "「{{name}}」将不再出现在列表中，供应商也不再同步到该处。其中的 config.yaml 不会改动，已保存的供应商（包括 API Key）会保留。",
       "removeConfirm": "从列表移除",
+      "replaceTitle": "替换该目录里已有的条目？",
+      "replaceMessage": "「{{name}}」里已有相同标识的供应商。保存后，它的地址、API Key 和模型会换成这里的内容；以后取消勾选会删除这个条目。",
+      "replaceConfirm": "保存时替换",
       "removeFailed": "无法移除此文件夹",
       "writeFailed": "已保存，但部分 Hermes 目录未更新"
     },

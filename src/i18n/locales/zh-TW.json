@@ -3649,6 +3649,9 @@
       "removeTitle": "從清單中移除此資料夾？",
       "removeMessage": "「{{name}}」將不再出現在清單中，供應商也不再同步到該處。其中的 config.yaml 不會變更，已儲存的供應商（包括 API Key）會保留。",
       "removeConfirm": "從清單移除",
+      "replaceTitle": "取代該資料夾中已有的項目？",
+      "replaceMessage": "「{{name}}」中已有相同識別碼的供應商。儲存後，它的網址、API Key 和模型會換成這裡的內容；之後取消勾選會刪除這個項目。",
+      "replaceConfirm": "儲存時取代",
       "removeFailed": "無法移除此資料夾",
       "writeFailed": "已儲存，但部分 Hermes 目錄未更新"
     },

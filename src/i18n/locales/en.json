@@ -3649,6 +3649,9 @@
       "removeTitle": "Remove this folder from the list?",
       "removeMessage": "\"{{name}}\" will no longer be offered, and providers will stop being updated there. Its config.yaml is not changed, so providers already saved there stay, including their API keys.",
       "removeConfirm": "Remove from list",
+      "replaceTitle": "Replace this folder's own entry?",
+      "replaceMessage": "\"{{name}}\" already has a provider with this key. Saving replaces its URL, API key and models with the ones here. Unticking the folder later removes the entry.",
+      "replaceConfirm": "Replace on save",
       "removeFailed": "Couldn't remove the folder",
       "writeFailed": "Saved, but some Hermes folders were not updated"
     },

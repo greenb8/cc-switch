@@ -44,6 +44,7 @@ export function HermesTargetPicker({
   const removeCustom = useRemoveHermesCustomTarget();
   const [isAdding, setIsAdding] = useState(false);
   const [removing, setRemoving] = useState<HermesTarget | null>(null);
+  const [replacing, setReplacing] = useState<HermesTarget | null>(null);
 
   const ticked =
     value.extra ??
@@ -56,17 +57,26 @@ export function HermesTargetPicker({
       : (value.addToPrimary ?? true);
   };
 
-  const toggle = (target: HermesTarget, checked: boolean) => {
-    if (target.kind === "primary") {
-      onChange({ ...value, addToPrimary: checked });
-      return;
-    }
+  const setExtra = (target: HermesTarget, checked: boolean) =>
     onChange({
       ...value,
       extra: checked
         ? [...ticked, target.path]
         : ticked.filter((path) => path !== target.path),
     });
+
+  const toggle = (target: HermesTarget, checked: boolean) => {
+    if (target.kind === "primary") {
+      onChange({ ...value, addToPrimary: checked });
+      return;
+    }
+    // The folder has its own entry with this key: ticking it takes that entry over.
+    const takesOver =
+      checked &&
+      !target.selected &&
+      (target.status === "added" || target.status === "differs");
+    if (takesOver) setReplacing(target);
+    else setExtra(target, checked);
   };
 
   const confirmRemove = () => {
@@ -184,6 +194,17 @@ export function HermesTargetPicker({
         confirmText={t("hermes.targets.removeConfirm")}
         onConfirm={confirmRemove}
         onCancel={() => setRemoving(null)}
+      />
+      <ConfirmDialog
+        isOpen={replacing !== null}
+        title={t("hermes.targets.replaceTitle")}
+        message={t("hermes.targets.replaceMessage", { name: replacing?.name })}
+        confirmText={t("hermes.targets.replaceConfirm")}
+        onConfirm={() => {
+          if (replacing) setExtra(replacing, true);
+          setReplacing(null);
+        }}
+        onCancel={() => setReplacing(null)}
       />
     </div>
   );

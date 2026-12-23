@@ -3649,6 +3649,9 @@
       "removeTitle": "Diesen Ordner aus der Liste entfernen?",
       "removeMessage": "„{{name}}“ wird nicht mehr angeboten, und Anbieter werden dort nicht mehr aktualisiert. Die config.yaml bleibt unverändert: Dort gespeicherte Anbieter samt API-Schlüsseln bleiben erhalten.",
       "removeConfirm": "Aus der Liste entfernen",
+      "replaceTitle": "Vorhandenen Eintrag in diesem Ordner ersetzen?",
+      "replaceMessage": "\"{{name}}\" enthält bereits einen Anbieter mit diesem Schlüssel. Beim Speichern werden dessen URL, API-Schlüssel und Modelle durch die Angaben hier ersetzt. Wird der Ordner später abgewählt, wird der Eintrag entfernt.",
+      "replaceConfirm": "Beim Speichern ersetzen",
       "removeFailed": "Der Ordner konnte nicht entfernt werden",
       "writeFailed": "Gespeichert, aber einige Hermes-Ordner wurden nicht aktualisiert"
     },

@@ -3562,6 +3562,9 @@
       "removeTitle": "Bu klasör listeden kaldırılsın mı?",
       "removeMessage": "\"{{name}}\" artık listelenmez ve sağlayıcılar orada güncellenmez. config.yaml değiştirilmez; orada kayıtlı sağlayıcılar API anahtarlarıyla birlikte kalır.",
       "removeConfirm": "Listeden kaldır",
+      "replaceTitle": "Bu klasördeki mevcut kayıt değiştirilsin mi?",
+      "replaceMessage": "\"{{name}}\" içinde bu anahtara sahip bir sağlayıcı zaten var. Kaydettiğinizde URL, API anahtarı ve modelleri buradakilerle değiştirilir. Klasörün işaretini daha sonra kaldırırsanız kayıt silinir.",
+      "replaceConfirm": "Kaydederken değiştir",
       "removeFailed": "Klasör kaldırılamadı",
       "writeFailed": "Kaydedildi ancak bazı Hermes klasörleri güncellenmedi"
     },

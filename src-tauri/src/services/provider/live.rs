@@ -874,7 +874,7 @@ fn sync_all_providers_to_live(state: &AppState, app_type: &AppType) -> Result<()
     for provider in providers.values() {
         // Extra Hermes targets do not depend on the provider being in the primary config.
         if *app_type == AppType::Hermes {
-            if let Err(e) = crate::hermes_targets::write_to_ticked(provider) {
+            if let Err(e) = crate::hermes_targets::save_to_targets(provider, None) {
                 failures.push(format!("{}: {e}", provider.id));
             }
         }

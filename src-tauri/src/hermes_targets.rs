@@ -413,12 +413,35 @@ pub(crate) fn forget(provider_id: &str) -> Result<(), AppError> {
     store_ticks(provider_id, Vec::new())
 }
 
-/// Write `provider` to every ticked target. One failure does not stop the others.
-pub(crate) fn write_to_ticked(provider: &Provider) -> Result<(), AppError> {
+/// Bring the extra targets in line with the saved `provider`: `targets` replaces its ticks
+/// (`None` keeps them), then every ticked target is written. One failure does not stop the
+/// others.
+///
+/// Call it once the row is saved, so a refused save leaves every target as it was.
+pub(crate) fn save_to_targets(
+    provider: &Provider,
+    targets: Option<Vec<String>>,
+) -> Result<(), AppError> {
     let _guard = crate::sync_utils::lock_file_operation(ticks_lock());
+    let mut failures = match targets {
+        Some(targets) => target_failures(change_ticks(&provider.id, targets))?,
+        None => Vec::new(),
+    };
+    let more = write_to_ticked(provider);
+    // A target that could be neither cleaned nor written is reported once.
+    failures.retain(|f| more.iter().all(|m| m.name != f.name));
+    failures.extend(more);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::HermesTargets(failures))
+    }
+}
+
+fn write_to_ticked(provider: &Provider) -> Vec<HermesTargetFailure> {
     let ticked = crate::settings::hermes_provider_targets(&provider.id);
     if ticked.is_empty() {
-        return Ok(());
+        return Vec::new();
     }
     let homes = known_homes();
     let primary = hermes_config::get_hermes_dir();
@@ -454,11 +477,7 @@ pub(crate) fn write_to_ticked(provider: &Provider) -> Result<(), AppError> {
             });
         }
     }
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(AppError::HermesTargets(failures))
-    }
+    failures
 }
 
 /// Take `provider_id` out of every ticked target, before the provider is deleted.
@@ -467,15 +486,18 @@ pub(crate) fn remove_from_ticked(provider_id: &str) -> Result<(), AppError> {
     change_ticks(provider_id, Vec::new())
 }
 
-/// Make `next` the ticked targets of `provider_id`, removing its entry from the ones no
-/// longer ticked. A target whose entry could not be removed stays ticked.
-///
-/// Nothing changes when one of those targets still uses the provider as its default.
-fn change_ticks(provider_id: &str, next: Vec<String>) -> Result<(), AppError> {
-    let previous = crate::settings::hermes_provider_targets(provider_id);
-    let homes = known_homes();
-    let primary = hermes_config::get_hermes_dir();
+/// Refuse to delete `provider_id` while a ticked target uses it as its default.
+pub(crate) fn ensure_removable(provider_id: &str) -> Result<(), AppError> {
+    let ticked = crate::settings::hermes_provider_targets(provider_id);
+    ensure_not_default(&known_homes(), &dropped_targets(&ticked, &[]), provider_id)
+}
 
+/// `next` without repeats. Only listed targets and the ones already ticked are accepted.
+fn listed_targets(
+    homes: &[Home],
+    previous: &[String],
+    next: Vec<String>,
+) -> Result<Vec<String>, AppError> {
     let mut ticks: Vec<String> = Vec::new();
     for path in next {
         let known = previous.contains(&path)
@@ -493,32 +515,94 @@ fn change_ticks(provider_id: &str, next: Vec<String>) -> Result<(), AppError> {
             ticks.push(path);
         }
     }
+    Ok(ticks)
+}
 
-    let dropped: Vec<PathBuf> = previous
+/// Targets in `previous` but not in `next` that hold an entry to remove.
+fn dropped_targets(previous: &[String], next: &[String]) -> Vec<PathBuf> {
+    let primary = hermes_config::get_hermes_dir();
+    previous
         .iter()
         .map(PathBuf::from)
         .filter(|path| {
             is_live_home(path)
                 && !same_folder(path, &primary)
-                && !ticks.iter().any(|kept| same_folder(Path::new(kept), path))
+                && !next.iter().any(|kept| same_folder(Path::new(kept), path))
         })
-        .collect();
+        .collect()
+}
 
-    let mut in_use = Vec::new();
-    for path in &dropped {
-        // An unreadable config is reported by the removal below.
-        if hermes_config::is_default_provider_in(path, provider_id).unwrap_or(false) {
-            in_use.push(name_of(&homes, path));
+fn ensure_not_default(
+    homes: &[Home],
+    dropped: &[PathBuf],
+    provider_id: &str,
+) -> Result<(), AppError> {
+    let in_use: Vec<_> = dropped
+        .iter()
+        // An unreadable config is reported when removing the entry.
+        .filter(|path| hermes_config::is_default_provider_in(path, provider_id).unwrap_or(false))
+        .map(|path| name_of(homes, path))
+        .collect();
+    if in_use.is_empty() {
+        return Ok(());
+    }
+    let names = in_use.join(", ");
+    Err(AppError::localized(
+        "hermes.target.inUse",
+        format!("Hermes 目标 {names} 正把这个供应商用作默认供应商，请先在那里换成别的"),
+        format!("This provider is the default in Hermes target {names}. Choose another default there first"),
+    ))
+}
+
+/// Everything that can refuse `targets`, checked before the provider is saved.
+/// `saved_id` is its id until now; `None` for a new provider.
+fn check_targets(
+    saved_id: Option<&str>,
+    provider: &Provider,
+    targets: &[String],
+) -> Result<(), AppError> {
+    let homes = known_homes();
+    let previous = saved_id
+        .map(crate::settings::hermes_provider_targets)
+        .unwrap_or_default();
+    let next = listed_targets(&homes, &previous, targets.to_vec())?;
+    if let Some(id) = saved_id {
+        ensure_not_default(&homes, &dropped_targets(&previous, &next), id)?;
+        if id == provider.id {
+            return Ok(());
         }
     }
-    if !in_use.is_empty() {
-        let names = in_use.join(", ");
-        return Err(AppError::localized(
-            "hermes.target.inUse",
-            format!("Hermes 目标 {names} 正把这个供应商用作默认供应商，请先在那里换成别的"),
-            format!("This provider is the default in Hermes target {names}. Choose another default there first"),
-        ));
+    // Under a new key, an entry of that name is not ours: the form could not show it.
+    let taken: Vec<_> = next
+        .iter()
+        .map(Path::new)
+        .filter(|path| {
+            hermes_config::provider_entry_state(path, &provider.id, &provider.settings_config)
+                .is_ok_and(|state| state != ProviderEntryState::Missing)
+        })
+        .map(|path| name_of(&homes, path))
+        .collect();
+    if taken.is_empty() {
+        return Ok(());
     }
+    let (names, id) = (taken.join(", "), &provider.id);
+    Err(AppError::localized(
+        "hermes.target.keyTaken",
+        format!("Hermes 目标 {names} 里已有名为「{id}」的供应商。请换一个供应商标识，或取消勾选该目标"),
+        format!("Hermes target {names} already has a provider called \"{id}\". Use another provider key, or untick that target"),
+    ))
+}
+
+/// Make `next` the ticked targets of `provider_id`, removing its entry from the ones no
+/// longer ticked. A target whose entry could not be removed stays ticked.
+///
+/// Nothing changes when one of those targets still uses the provider as its default.
+fn change_ticks(provider_id: &str, next: Vec<String>) -> Result<(), AppError> {
+    let previous = crate::settings::hermes_provider_targets(provider_id);
+    let homes = known_homes();
+    let mut ticks = listed_targets(&homes, &previous, next)?;
+    let dropped = dropped_targets(&previous, &ticks);
+    ensure_not_default(&homes, &dropped, provider_id)?;
 
     let mut failures = Vec::new();
     for path in dropped {
@@ -556,19 +640,18 @@ pub fn add_provider(
     add_to_live: bool,
     targets: Option<Vec<String>>,
 ) -> Result<SavedProvider, AppError> {
+    if let Some(targets) = &targets {
+        check_targets(None, &provider, targets)?;
+    }
     let result =
         ProviderService::add_with_outcome(state, AppType::Hermes, provider.clone(), add_to_live)?;
-    let mut failures = Vec::new();
-    if let Some(targets) = targets {
-        {
-            let _guard = crate::sync_utils::lock_file_operation(ticks_lock());
-            failures = target_failures(change_ticks(&provider.id, targets))?;
-        }
-        failures.extend(target_failures(write_to_ticked(&provider))?);
-    }
+    let hermes_target_failures = match targets {
+        Some(targets) => target_failures(save_to_targets(&provider, Some(targets)))?,
+        None => Vec::new(),
+    };
     Ok(SavedProvider {
         result,
-        hermes_target_failures: failures,
+        hermes_target_failures,
     })
 }
 
@@ -579,27 +662,19 @@ pub fn update_provider(
     provider: Provider,
     targets: Option<Vec<String>>,
 ) -> Result<SavedProvider, AppError> {
-    let mut failures = Vec::new();
-    if let Some(targets) = targets {
-        let _guard = crate::sync_utils::lock_file_operation(ticks_lock());
-        let id = original_id.unwrap_or(&provider.id);
-        failures = target_failures(change_ticks(id, targets))?;
+    if let Some(targets) = &targets {
+        let saved_id = original_id.unwrap_or(&provider.id);
+        check_targets(Some(saved_id), &provider, targets)?;
     }
-    let updated =
-        ProviderService::update_with_outcome(state, AppType::Hermes, original_id, provider);
-    let result = match updated {
-        Ok(result) => result,
-        Err(AppError::HermesTargets(more)) => {
-            // A target that could be neither cleaned nor written is reported once.
-            failures.retain(|f| more.iter().all(|m| m.name != f.name));
-            failures.extend(more);
-            ProviderMutationResult::UNCHANGED
-        }
+    let updated = ProviderService::update_hermes(state, original_id, provider, targets);
+    let (result, hermes_target_failures) = match updated {
+        Ok(result) => (result, Vec::new()),
+        Err(AppError::HermesTargets(failures)) => (ProviderMutationResult::UNCHANGED, failures),
         Err(error) => return Err(error),
     };
     Ok(SavedProvider {
         result,
-        hermes_target_failures: failures,
+        hermes_target_failures,
     })
 }
 
@@ -1092,6 +1167,95 @@ custom_providers:
         assert!(update_provider(&homes.state, Some("acme"), renamed, None).is_err());
         assert_eq!(config(&alpha), before);
         assert!(homes.saved_url().is_some());
+    }
+
+    #[test]
+    #[serial]
+    fn a_refused_edit_leaves_ticks_and_targets_alone() {
+        let homes = Homes::new();
+        let (alpha, beta) = (homes.profile("alpha"), homes.profile("beta"));
+        homes.add(false, &[&alpha]);
+        let before = [config(&alpha), config(&beta)];
+        // An unreadable primary config stops the edit before the row is saved.
+        write_config(&homes.root(), "custom_providers: [unclosed\n");
+        let mut edited = acme("https://b.example/v1");
+        edited
+            .meta
+            .get_or_insert_with(Default::default)
+            .live_config_managed = Some(true);
+
+        assert!(update_provider(&homes.state, None, edited, Some(ids(&[&beta]))).is_err());
+
+        assert_eq!(homes.saved_url().as_deref(), Some("https://a.example/v1"));
+        assert_eq!([config(&alpha), config(&beta)], before);
+        assert_eq!(
+            crate::settings::hermes_provider_targets("acme"),
+            ids(&[&alpha])
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_failed_delete_leaves_the_extra_targets_alone() {
+        let homes = Homes::new();
+        let alpha = homes.profile("alpha");
+        homes.add(true, &[&alpha]);
+        let before = config(&alpha);
+        write_config(&homes.root(), "custom_providers: [unclosed\n");
+
+        assert!(ProviderService::delete(&homes.state, AppType::Hermes, "acme").is_err());
+
+        assert!(homes.saved_url().is_some());
+        assert_eq!(config(&alpha), before);
+        assert!(homes.listed("alpha").selected);
+    }
+
+    #[test]
+    #[serial]
+    fn a_provider_can_be_renamed_and_ticked_in_one_save() {
+        let homes = Homes::new();
+        let alpha = homes.profile("alpha");
+        homes.add(false, &[]);
+        let mut renamed = acme("https://a.example/v1");
+        renamed.id = "renamed".into();
+
+        let saved = update_provider(&homes.state, Some("acme"), renamed, Some(ids(&[&alpha])));
+
+        assert_eq!(saved.unwrap().hermes_target_failures, []);
+        assert!(config(&alpha).contains("name: renamed"));
+        assert!(is_ticked("renamed") && !is_ticked("acme"));
+    }
+
+    #[test]
+    #[serial]
+    fn a_new_provider_does_not_take_over_an_entry_a_target_already_has() {
+        let homes = Homes::new();
+        let alpha = homes.profile("alpha");
+        let own = format!("{CONFIG}- name: acme\n  base_url: https://own.example/v1\n");
+        write_config(&alpha, &own);
+
+        let error = add_provider(
+            &homes.state,
+            acme("https://a.example/v1"),
+            true,
+            Some(ids(&[&alpha])),
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("alpha") && error.contains("acme"), "{error}");
+        assert!(homes.saved_url().is_none());
+        assert_eq!(config(&alpha), own);
+        assert_eq!(config(&homes.root()), CONFIG);
+
+        // The same goes for the new key of a renamed provider.
+        let mut old = acme("https://a.example/v1");
+        old.id = "old".into();
+        add_provider(&homes.state, old, false, None).unwrap();
+        let renamed = acme("https://a.example/v1");
+        assert!(update_provider(&homes.state, Some("old"), renamed, Some(ids(&[&alpha]))).is_err());
+        assert_eq!(config(&alpha), own);
+        assert!(homes.saved_url().is_none());
     }
 
     #[test]

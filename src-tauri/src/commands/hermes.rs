@@ -14,6 +14,16 @@ use crate::store::AppState;
 /// in `src/hooks/useHermes.ts` so the frontend can branch on it.
 const HERMES_WEB_OFFLINE_ERROR: &str = "hermes_web_offline";
 
+/// Run `task` off the main thread: it may wait for a config lock or a slow drive.
+async fn run_blocking<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, AppError> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(Into::into)
+}
+
 // ============================================================================
 // Hermes Provider Commands
 // ============================================================================
@@ -61,19 +71,19 @@ pub async fn list_hermes_targets(
 
 /// Names of the extra targets of each provider that has some.
 #[tauri::command]
-pub fn get_hermes_provider_targets() -> BTreeMap<String, Vec<String>> {
-    hermes_targets::provider_target_names()
+pub async fn get_hermes_provider_targets() -> Result<BTreeMap<String, Vec<String>>, String> {
+    run_blocking(|| Ok(hermes_targets::provider_target_names())).await
 }
 
 #[tauri::command]
-pub fn add_hermes_custom_target(name: String, path: String) -> Result<(), AppError> {
-    hermes_targets::add_custom_target(&name, &path)
+pub async fn add_hermes_custom_target(name: String, path: String) -> Result<(), String> {
+    run_blocking(move || hermes_targets::add_custom_target(&name, &path)).await
 }
 
 /// Forget a custom target. The config in that folder is left as it is.
 #[tauri::command]
-pub fn remove_hermes_custom_target(path: String) -> Result<(), AppError> {
-    hermes_targets::remove_custom_target(&path)
+pub async fn remove_hermes_custom_target(path: String) -> Result<(), String> {
+    run_blocking(move || hermes_targets::remove_custom_target(&path)).await
 }
 
 // ============================================================================
@@ -107,11 +117,11 @@ pub fn get_hermes_memory_limits() -> Result<hermes_config::HermesMemoryLimits, A
 }
 
 #[tauri::command]
-pub fn set_hermes_memory_enabled(
+pub async fn set_hermes_memory_enabled(
     kind: hermes_config::MemoryKind,
     enabled: bool,
-) -> Result<hermes_config::HermesWriteOutcome, AppError> {
-    hermes_config::set_memory_enabled(kind, enabled)
+) -> Result<hermes_config::HermesWriteOutcome, String> {
+    run_blocking(move || hermes_config::set_memory_enabled(kind, enabled)).await
 }
 
 // ============================================================================

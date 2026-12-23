@@ -109,6 +109,23 @@ describe("Hermes targets in the provider dialogs", () => {
     );
   });
 
+  it("locks the key of a provider that is only in a profile", async () => {
+    server.use(
+      http.post(`${TAURI}/get_hermes_live_provider_ids`, () =>
+        HttpResponse.json([]),
+      ),
+      http.post(`${TAURI}/get_hermes_provider_targets`, () =>
+        HttpResponse.json({ acme: ["alpha"] }),
+      ),
+    );
+    openEdit();
+
+    expect(
+      await screen.findByText("hermes.form.providerKeyLockedHint"),
+    ).toBeInTheDocument();
+    expect(document.getElementById("hermes-key")).toBeDisabled();
+  });
+
   it("adds a provider to a profile only", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     renderWithQueryClient(

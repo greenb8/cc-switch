@@ -230,7 +230,10 @@ import {
   resolveManagedAccountId,
 } from "@/lib/authBinding";
 import { useOpenClawLiveProviderIds } from "@/hooks/useOpenClaw";
-import { useHermesLiveProviderIds } from "@/hooks/useHermes";
+import {
+  useHermesLiveProviderIds,
+  useHermesProviderTargets,
+} from "@/hooks/useHermes";
 import { useZcodeLiveProviderIds } from "@/hooks/useZcode";
 import { useProvidersQuery } from "@/lib/query/queries";
 import { resolveCodexOfficialIdentity } from "@/utils/providerCapabilities";
@@ -1426,6 +1429,10 @@ function ProviderFormFull({
     data: hermesLiveProviderIds = [],
     isLoading: isHermesLiveProviderIdsLoading,
   } = useHermesLiveProviderIds(appId === "hermes");
+  const {
+    data: hermesProviderTargets = {},
+    isLoading: isHermesProviderTargetsLoading,
+  } = useHermesProviderTargets(appId === "hermes");
   const [hermesTargetChoice, setHermesTargetChoice] =
     useState<HermesTargetChoice>({});
 
@@ -1529,7 +1536,7 @@ function ProviderFormFull({
       return isOpenclawLiveProviderIdsLoading;
     }
     if (appId === "hermes") {
-      return isHermesLiveProviderIdsLoading;
+      return isHermesLiveProviderIdsLoading || isHermesProviderTargetsLoading;
     }
     if (appId === "zcode") {
       return isZcodeLiveProviderIdsLoading;
@@ -1540,6 +1547,7 @@ function ProviderFormFull({
     isAnyOmoCategory,
     isEditMode,
     isHermesLiveProviderIdsLoading,
+    isHermesProviderTargetsLoading,
     isOpenclawLiveProviderIdsLoading,
     isOpencodeLiveProviderIdsLoading,
     isZcodeLiveProviderIdsLoading,
@@ -1554,7 +1562,10 @@ function ProviderFormFull({
       return openclawLiveProviderIds.includes(providerId);
     }
     if (appId === "hermes") {
-      return hermesLiveProviderIds.includes(providerId);
+      return (
+        hermesLiveProviderIds.includes(providerId) ||
+        providerId in hermesProviderTargets
+      );
     }
     if (appId === "zcode") {
       // ZCode 卡片的 key 就是数据库行 id，保存时不会改名，编辑时一律锁定
@@ -1564,6 +1575,7 @@ function ProviderFormFull({
   }, [
     appId,
     hermesLiveProviderIds,
+    hermesProviderTargets,
     isAnyOmoCategory,
     isEditMode,
     openclawLiveProviderIds,

@@ -231,4 +231,34 @@ describe("HermesTargetPicker", () => {
       await screen.findByText("hermes.targets.loadFailed"),
     ).toBeInTheDocument();
   });
+
+  it.each(["added", "differs"] as const)(
+    "asks before taking over an entry the folder already has (%s)",
+    async (status) => {
+      const { last } = renderPicker(
+        [root, target("alpha", { status }), target("beta")],
+        "acme",
+      );
+
+      await userEvent.click(await box("alpha"));
+      expect(last()).toBeUndefined();
+      expect(
+        screen.getByText("hermes.targets.replaceMessage"),
+      ).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", { name: "common.cancel" }),
+      );
+      expect(last()).toBeUndefined();
+
+      await userEvent.click(await box("alpha"));
+      await userEvent.click(
+        screen.getByRole("button", { name: "hermes.targets.replaceConfirm" }),
+      );
+      expect(last()).toEqual({ extra: ["/h/profiles/alpha"] });
+
+      // Not yet beta's business, and unticking alpha again needs no question.
+      await userEvent.click(await box("alpha"));
+      expect(last()).toEqual({ extra: [] });
+    },
+  );
 });

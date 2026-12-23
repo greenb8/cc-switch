@@ -7191,6 +7191,26 @@ impl ProviderService {
         original_id: Option<&str>,
         provider: Provider,
     ) -> Result<ProviderMutationResult, AppError> {
+        Self::update_inner(state, app_type, original_id, provider, None)
+    }
+
+    /// Same, also making `targets` the extra Hermes targets once the row is saved.
+    pub(crate) fn update_hermes(
+        state: &AppState,
+        original_id: Option<&str>,
+        provider: Provider,
+        targets: Option<Vec<String>>,
+    ) -> Result<ProviderMutationResult, AppError> {
+        Self::update_inner(state, AppType::Hermes, original_id, provider, targets)
+    }
+
+    fn update_inner(
+        state: &AppState,
+        app_type: AppType,
+        original_id: Option<&str>,
+        provider: Provider,
+        hermes_targets: Option<Vec<String>>,
+    ) -> Result<ProviderMutationResult, AppError> {
         let _native_guard = lock_native_provider_operations(state, &app_type);
         let mut provider = provider;
         if app_type == AppType::Kimi {
@@ -7283,9 +7303,14 @@ impl ProviderService {
                 &original_id,
                 Self::provider_live_config_managed(&existing_provider),
             )?;
-            let in_extra_target =
-                app_type == AppType::Hermes && crate::hermes_targets::is_ticked(&original_id);
-            if original_in_live || in_extra_target {
+            if app_type == AppType::Hermes && crate::hermes_targets::is_ticked(&original_id) {
+                return Err(AppError::localized(
+                    "hermes.target.keyLocked",
+                    "这个供应商已写入其他 Hermes 目录，不能再改供应商标识",
+                    "This provider is written to other Hermes folders, so its key can't be changed",
+                ));
+            }
+            if original_in_live {
                 return Err(AppError::Message(
                     "Provider key cannot be changed after the provider has been added to the app config"
                         .to_string(),
@@ -7318,6 +7343,9 @@ impl ProviderService {
 
             if was_current {
                 crate::settings::set_current_provider(&app_type, Some(provider.id.as_str()))?;
+            }
+            if app_type == AppType::Hermes {
+                crate::hermes_targets::save_to_targets(&provider, hermes_targets)?;
             }
 
             return Ok(ProviderMutationResult::UNCHANGED);
@@ -7424,7 +7452,7 @@ impl ProviderService {
             // Extra Hermes targets are independent of the primary config: write them even
             // when the provider is not in it, or when writing it fails.
             let extra_targets = if app_type == AppType::Hermes {
-                crate::hermes_targets::write_to_ticked(&provider)
+                crate::hermes_targets::save_to_targets(&provider, hermes_targets)
             } else {
                 Ok(())
             };
@@ -7782,10 +7810,10 @@ impl ProviderService {
                 }
             }
 
-            // Extra Hermes targets first: one that still needs the provider stops the delete
-            // before anything is removed.
+            // An extra Hermes target that still needs the provider stops the delete before
+            // anything is removed.
             if app_type == AppType::Hermes {
-                crate::hermes_targets::remove_from_ticked(id)?;
+                crate::hermes_targets::ensure_removable(id)?;
             }
 
             // Non-OMO path for both OpenCode and OpenClaw:
@@ -7817,6 +7845,10 @@ impl ProviderService {
                 && Self::check_live_config_exists(&app_type, id, live_managed)?
             {
                 remove_provider_from_live(&app_type, id)?;
+            }
+            // After the primary config: when that fails, the extra targets keep their entry.
+            if app_type == AppType::Hermes {
+                crate::hermes_targets::remove_from_ticked(id)?;
             }
             state.db.delete_provider(&app_type, id)?;
             return Ok(ProviderMutationResult::UNCHANGED);
