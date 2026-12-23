@@ -39,7 +39,8 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 // ============================================================================
 // Path Functions
@@ -158,6 +159,90 @@ impl HermesHome {
 fn hermes_write_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
+}
+
+/// How long a write waits for Hermes to finish its own change of `config.yaml`.
+const CONFIG_LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Held around every read-modify-write of a `config.yaml`. Released on drop, the file lock
+/// first; the lock file itself stays, as Hermes leaves it.
+struct ConfigWriteLock {
+    _file: Option<fs::File>,
+    _process: MutexGuard<'static, ()>,
+}
+
+fn lock_config_for_write(dir: &Path) -> Result<ConfigWriteLock, AppError> {
+    lock_config_for_write_within(dir, CONFIG_LOCK_TIMEOUT)
+}
+
+fn lock_config_for_write_within(
+    dir: &Path,
+    timeout: Duration,
+) -> Result<ConfigWriteLock, AppError> {
+    let process = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    // No home yet: nothing Hermes could be writing, and locking must not create it.
+    let file = if dir.is_dir() {
+        lock_hermes_config_file(&dir.join("config.yaml"), timeout)?
+    } else {
+        None
+    };
+    Ok(ConfigWriteLock {
+        _file: file,
+        _process: process,
+    })
+}
+
+/// Take the lock Hermes takes before it changes `config.yaml`: `config.yaml.lock` beside
+/// the real file (`store_lock_path` in Hermes).
+///
+/// Only a lock somebody holds stops the write. Where locking does not work at all (some
+/// network and WSL paths, read-only folders) the write goes ahead unlocked, as it always did.
+// `rust-version` in Cargo.toml is stale; the pinned toolchain has `File::try_lock`.
+#[allow(clippy::incompatible_msrv)]
+fn lock_hermes_config_file(
+    config_path: &Path,
+    timeout: Duration,
+) -> Result<Option<fs::File>, AppError> {
+    let mut lock_path = crate::config::resolve_symlink_target(config_path).into_os_string();
+    lock_path.push(".lock");
+    let lock_path = PathBuf::from(lock_path);
+    let opened = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        // A lock file made by another account can still be locked read-only.
+        .or_else(|_| fs::File::open(&lock_path));
+    let unlocked = |error: std::io::Error| {
+        log::warn!(
+            "Writing Hermes config without its lock {}: {error}",
+            lock_path.display()
+        );
+        Ok(None)
+    };
+    let file = match opened {
+        Ok(file) => file,
+        Err(error) => return unlocked(error),
+    };
+    let deadline = Instant::now() + timeout;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(fs::TryLockError::Error(error)) => return unlocked(error),
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(fs::TryLockError::WouldBlock) => {
+                let path = config_path.display();
+                return Err(AppError::localized(
+                    "hermes.config.locked",
+                    format!("Hermes 正在修改配置文件，这次没有写入，请稍后再试：{path}"),
+                    format!("Hermes is changing its config file, so nothing was written. Try again in a moment: {path}"),
+                ));
+            }
+        }
+    }
 }
 
 // ============================================================================
@@ -486,7 +571,7 @@ fn write_yaml_section_to_config(
     section_key: &str,
     value: &serde_yaml::Value,
 ) -> Result<HermesWriteOutcome, AppError> {
-    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let _guard = lock_config_for_write(&get_hermes_dir())?;
     write_yaml_section_to_config_locked(&HermesHome::primary(), section_key, value)
 }
 
@@ -878,7 +963,7 @@ pub(crate) fn set_provider_in(
     name: &str,
     provider_config: serde_json::Value,
 ) -> Result<HermesWriteOutcome, AppError> {
-    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let _guard = lock_config_for_write(home.dir())?;
 
     let config = read_hermes_config_in(home.dir())?;
     ensure_provider_writable(&config, name, "edit")?;
@@ -1044,7 +1129,7 @@ pub(crate) fn remove_provider_in(
     home: &HermesHome,
     name: &str,
 ) -> Result<(HermesWriteOutcome, bool), AppError> {
-    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let _guard = lock_config_for_write(home.dir())?;
     let config = read_hermes_config_in(home.dir())?;
 
     // A home that defines the provider in its own `providers:` dict holds nothing CC Switch
@@ -1226,7 +1311,7 @@ pub fn update_mcp_servers_yaml<F>(updater: F) -> Result<(), AppError>
 where
     F: FnOnce(&mut serde_yaml::Mapping) -> Result<(), AppError>,
 {
-    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let _guard = lock_config_for_write(&get_hermes_dir())?;
     let config = read_hermes_config()?;
     let mut servers = config
         .get("mcp_servers")
@@ -1346,7 +1431,7 @@ impl Default for HermesMemoryLimits {
 /// `user_profile_enabled` (not `user_enabled`), so the mapping to on-disk keys
 /// lives here rather than leaking to callers.
 pub fn set_memory_enabled(kind: MemoryKind, enabled: bool) -> Result<HermesWriteOutcome, AppError> {
-    let _guard = crate::sync_utils::lock_file_operation(hermes_write_lock());
+    let _guard = lock_config_for_write(&get_hermes_dir())?;
     let config = read_hermes_config()?;
 
     let mut memory = match config.get("memory") {
@@ -2916,6 +3001,90 @@ auxiliary:
             assert!(uses("acme"));
             assert!(uses("custom:acme"));
             assert!(!uses("other"));
+        });
+    }
+
+    // ---- Hermes' own config lock ----
+
+    fn hold_lock(path: &Path) -> fs::File {
+        let file = fs::File::create(path).unwrap();
+        file.lock().unwrap();
+        file
+    }
+
+    #[test]
+    #[serial]
+    fn a_write_waits_for_hermes_to_release_its_config_lock() {
+        with_test_home(|| {
+            let home = extra_home(&get_hermes_dir().join("profiles/alpha"), Some(EXTRA_YAML));
+            let held = hold_lock(&home.dir().join("config.yaml.lock"));
+            let path = home.config_path();
+            let hermes = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                // Hermes finishes its own change while we wait; ours must build on it.
+                fs::write(&path, format!("{EXTRA_YAML}extra: 1\n")).unwrap();
+                drop(held);
+            });
+
+            set_provider_in(&home, "acme", acme("https://a.example/v1")).unwrap();
+
+            hermes.join().unwrap();
+            let config = read_hermes_config_in(home.dir()).unwrap();
+            assert_eq!(config["extra"], 1);
+            assert_eq!(config["custom_providers"].as_sequence().unwrap().len(), 2);
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn a_config_lock_held_too_long_is_an_error_and_nothing_is_written() {
+        with_test_home(|| {
+            let home = extra_home(&get_hermes_dir(), Some(EXTRA_YAML));
+            let _held = hold_lock(&home.dir().join("config.yaml.lock"));
+            let error = lock_config_for_write_within(home.dir(), Duration::from_millis(100))
+                .err()
+                .expect("the lock is held")
+                .to_string();
+            assert!(error.contains("config.yaml"), "{error}");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial]
+    fn a_linked_config_is_locked_beside_the_real_file() {
+        with_test_home(|| {
+            let shared = get_hermes_dir().join("shared");
+            fs::create_dir_all(&shared).unwrap();
+            fs::write(shared.join("config.yaml"), EXTRA_YAML).unwrap();
+            let home = extra_home(&get_hermes_dir().join("profiles/alpha"), None);
+            std::os::unix::fs::symlink(shared.join("config.yaml"), home.config_path()).unwrap();
+
+            set_provider_in(&home, "acme", acme("https://a.example/v1")).unwrap();
+
+            assert!(shared.join("config.yaml.lock").exists());
+            assert!(!home.dir().join("config.yaml.lock").exists());
+            assert!(home.config_path().is_symlink());
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn removing_from_a_missing_home_creates_nothing() {
+        with_test_home(|| {
+            remove_provider("acme").unwrap();
+            assert!(!get_hermes_dir().exists());
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn a_lock_file_that_cannot_be_opened_does_not_block_writing() {
+        with_test_home(|| {
+            let home = extra_home(&get_hermes_dir(), Some(EXTRA_YAML));
+            // Stands in for file systems without locking.
+            fs::create_dir(home.dir().join("config.yaml.lock")).unwrap();
+            set_provider_in(&home, "acme", acme("https://a.example/v1")).unwrap();
         });
     }
 }
